@@ -3,7 +3,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "public",
   "functions": {
-    "api/index.js": { "includeFiles": "{dist,drizzle}/**", "maxDuration": 60 }
+    "api/index.mjs": { "includeFiles": "{dist,drizzle}/**", "maxDuration": 60 }
   },
   "rewrites": [{ "source": "/(.*)", "destination": "/api" }]
 }
