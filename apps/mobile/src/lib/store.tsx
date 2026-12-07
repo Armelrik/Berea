@@ -12,8 +12,8 @@ import type {
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 /**
- * Stockage local du prototype (AsyncStorage). Dans la version connectée, ces données
- * seront synchronisées via l'API BEREA ; le journal et les conversations restent privés.
+ * Stockage local (AsyncStorage), source de vérité sur l'appareil. Avec un compte, le journal et les
+ * méditations sont synchronisés via l'API (voir lib/sync.tsx) ; ils restent privés.
  */
 
 export interface Settings {
@@ -43,7 +43,27 @@ export interface AppState {
   comments: Record<string, CommunityComment[]>;
   reported: string[];
   savedStudies: string[];
+  sync: SyncState;
 }
+
+/**
+ * État de synchronisation (hors ligne d'abord). `pending` liste les identifiants modifiés localement
+ * depuis le dernier envoi accepté ; `tombstones` garde la date des suppressions à propager.
+ * Un curseur nul signifie « jamais synchronisé avec ce compte » : tout le contenu local est alors envoyé.
+ */
+export interface SyncState {
+  cursor: string | null;
+  lastSyncAt: string | null;
+  pending: { journal: string[]; meditations: string[] };
+  tombstones: { journal: Record<string, string>; meditations: Record<string, string> };
+}
+
+export const initialSync: SyncState = {
+  cursor: null,
+  lastSyncAt: null,
+  pending: { journal: [], meditations: [] },
+  tombstones: { journal: {}, meditations: {} },
+};
 
 const KEY = 'berea:state:v1';
 
@@ -67,7 +87,19 @@ export const initialState: AppState = {
   comments: {},
   reported: [],
   savedStudies: [],
+  sync: initialSync,
 };
+
+type SyncKind = 'journal' | 'meditations';
+
+/** Marque un enregistrement comme modifié localement (et, s'il est supprimé, garde sa pierre tombale). */
+function markPending(sync: SyncState, kind: SyncKind, id: string, deletedAt?: string): SyncState {
+  const pending = sync.pending[kind].includes(id) ? sync.pending[kind] : [...sync.pending[kind], id];
+  const tombstones = { ...sync.tombstones[kind] };
+  if (deletedAt) tombstones[id] = deletedAt;
+  else delete tombstones[id];
+  return { ...sync, pending: { ...sync.pending, [kind]: pending }, tombstones: { ...sync.tombstones, [kind]: tombstones } };
+}
 
 export const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36);
 export const now = () => new Date().toISOString();
@@ -90,7 +122,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       .then((raw) => {
         if (raw) {
           const parsed = JSON.parse(raw) as Partial<AppState>;
-          setState({ ...initialState, ...parsed, settings: { ...initialState.settings, ...parsed.settings } });
+          setState({
+            ...initialState,
+            ...parsed,
+            settings: { ...initialState.settings, ...parsed.settings },
+            sync: { ...initialSync, ...parsed.sync },
+          });
         }
       })
       .catch(() => {})
@@ -159,19 +196,33 @@ export function useActions() {
         set((s) => {
           const existing = s.journal.find((j) => j.id === id);
           const next: JournalEntry = { ...entry, id, createdAt: existing?.createdAt ?? now(), updatedAt: now() };
-          return { ...s, journal: existing ? s.journal.map((j) => (j.id === id ? next : j)) : [next, ...s.journal] };
+          return {
+            ...s,
+            journal: existing ? s.journal.map((j) => (j.id === id ? next : j)) : [next, ...s.journal],
+            sync: markPending(s.sync, 'journal', id),
+          };
         });
         return id;
       },
-      deleteJournal: (id: string) => set((s) => ({ ...s, journal: s.journal.filter((j) => j.id !== id) })),
+      deleteJournal: (id: string) =>
+        set((s) => ({ ...s, journal: s.journal.filter((j) => j.id !== id), sync: markPending(s.sync, 'journal', id, now()) })),
 
       saveMeditation: (m: Meditation) =>
         set((s) => {
           const exists = s.meditations.some((x) => x.id === m.id);
           const next = { ...m, updatedAt: now() };
-          return { ...s, meditations: exists ? s.meditations.map((x) => (x.id === m.id ? next : x)) : [next, ...s.meditations] };
+          return {
+            ...s,
+            meditations: exists ? s.meditations.map((x) => (x.id === m.id ? next : x)) : [next, ...s.meditations],
+            sync: markPending(s.sync, 'meditations', m.id),
+          };
         }),
-      deleteMeditation: (id: string) => set((s) => ({ ...s, meditations: s.meditations.filter((m) => m.id !== id) })),
+      deleteMeditation: (id: string) =>
+        set((s) => ({
+          ...s,
+          meditations: s.meditations.filter((m) => m.id !== id),
+          sync: markPending(s.sync, 'meditations', id, now()),
+        })),
 
       upsertConversation: (c: AiConversation) =>
         set((s) => {

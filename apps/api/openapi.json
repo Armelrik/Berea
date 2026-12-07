@@ -787,6 +787,284 @@
           "IA"
         ]
       }
+    },
+    "/v1/sync": {
+      "post": {
+        "description": "Envoie les modifications locales depuis la dernière synchronisation et reçoit celles du serveur depuis `cursor`. La dernière modification (updatedAt) gagne ; les versions refusées sont renvoyées.",
+        "operationId": "SyncController_run",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "cursor": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "journal": {
+                    "default": [],
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        },
+                        "updatedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        },
+                        "deleted": {
+                          "type": "boolean"
+                        },
+                        "kind": {
+                          "default": "note",
+                          "type": "string",
+                          "enum": [
+                            "note",
+                            "priere",
+                            "reflexion",
+                            "meditation"
+                          ]
+                        },
+                        "title": {
+                          "default": "",
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        "body": {
+                          "default": "",
+                          "type": "string",
+                          "maxLength": 50000
+                        },
+                        "tags": {
+                          "default": [],
+                          "maxItems": 20,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 40
+                          }
+                        },
+                        "references": {
+                          "default": [],
+                          "maxItems": 50,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "bookId": {
+                                "type": "string",
+                                "minLength": 2,
+                                "maxLength": 4
+                              },
+                              "chapter": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 150
+                              },
+                              "verse": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 200
+                              },
+                              "verseEnd": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 200
+                              }
+                            },
+                            "required": [
+                              "bookId",
+                              "chapter",
+                              "verse"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "createdAt",
+                        "updatedAt"
+                      ]
+                    }
+                  },
+                  "meditations": {
+                    "default": [],
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        },
+                        "updatedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        },
+                        "deleted": {
+                          "type": "boolean"
+                        },
+                        "passage": {
+                          "default": null,
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "bookId": {
+                                  "type": "string",
+                                  "minLength": 2,
+                                  "maxLength": 4
+                                },
+                                "chapter": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 150
+                                },
+                                "verse": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 200
+                                },
+                                "verseEnd": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 200
+                                }
+                              },
+                              "required": [
+                                "bookId",
+                                "chapter",
+                                "verse"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "answers": {
+                          "default": {},
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string",
+                            "enum": [
+                              "observation",
+                              "comprehension",
+                              "interpretation",
+                              "reflexion",
+                              "application"
+                            ]
+                          },
+                          "additionalProperties": {
+                            "type": "string",
+                            "maxLength": 20000
+                          }
+                        },
+                        "references": {
+                          "default": [],
+                          "maxItems": 50,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "bookId": {
+                                "type": "string",
+                                "minLength": 2,
+                                "maxLength": 4
+                              },
+                              "chapter": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 150
+                              },
+                              "verse": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 200
+                              },
+                              "verseEnd": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 200
+                              }
+                            },
+                            "required": [
+                              "bookId",
+                              "chapter",
+                              "verse"
+                            ]
+                          }
+                        },
+                        "tags": {
+                          "default": [],
+                          "maxItems": 20,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 40
+                          }
+                        },
+                        "status": {
+                          "default": "draft",
+                          "type": "string",
+                          "enum": [
+                            "draft",
+                            "completed"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "createdAt",
+                        "updatedAt"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Synchroniser journal et méditations",
+        "tags": [
+          "Synchronisation"
+        ]
+      }
     }
   },
   "info": {

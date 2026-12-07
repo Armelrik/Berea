@@ -6,7 +6,9 @@ import { Icon } from '@/components/Icon';
 import { TopBar } from '@/components/TopBar';
 import { Button, Card, Chip, Notice, Screen, SectionTitle, Segmented, T } from '@/components/ui';
 import { ApiRequestError } from '@/lib/api';
+import { timeAgo } from '@/lib/format';
 import { useSession } from '@/lib/session';
+import { useSync } from '@/lib/sync';
 import { useActions, useStore } from '@/lib/store';
 import { colors, radius, space } from '@/theme';
 
@@ -40,7 +42,10 @@ export default function AccountScreen() {
           </Card>
         ) : session.user ? (
           <Card style={{ gap: space.sm }}>
-            <Text style={T.body}>Vos conversations avec l’assistant sont enregistrées sur votre compte et restent privées.</Text>
+            <Text style={T.body}>
+              Votre journal, vos méditations et vos conversations avec l’assistant sont enregistrés sur votre compte et restent privés.
+            </Text>
+            <SyncPanel />
             <Button variant="secondary" icon="log-out" label="Se déconnecter" onPress={() => session.logout()} />
             <Button variant="ghost" label="Déconnecter tous mes appareils" onPress={() => session.logout(true)} />
           </Card>
@@ -67,6 +72,26 @@ export default function AccountScreen() {
         </Notice>
         <Button variant="secondary" icon="settings" label="Paramètres et données" onPress={() => router.push('/parametres')} />
       </Screen>
+    </View>
+  );
+}
+
+function SyncPanel() {
+  const sync = useSync();
+  const label =
+    sync.status === 'syncing'
+      ? 'Synchronisation…'
+      : sync.lastSyncAt
+        ? `Dernière synchronisation : ${timeAgo(sync.lastSyncAt).toLowerCase()}`
+        : 'Jamais synchronisé';
+  return (
+    <View style={styles.sync}>
+      <View style={styles.line}>
+        <Text style={T.body}>{label}</Text>
+        {sync.pendingCount > 0 && sync.status !== 'syncing' ? <Chip label={`${sync.pendingCount} en attente`} tone="soft" /> : null}
+      </View>
+      {sync.error ? <Notice tone="gold">{sync.error}</Notice> : null}
+      <Button variant="secondary" icon="refresh-cw" label="Synchroniser maintenant" disabled={sync.status === 'syncing'} onPress={() => void sync.syncNow()} />
     </View>
   );
 }
@@ -143,5 +168,6 @@ const styles = StyleSheet.create({
   head: { alignItems: 'center', gap: space.sm, paddingVertical: space.md },
   avatar: { width: 84, height: 84, borderRadius: 42, backgroundColor: colors.sky, alignItems: 'center', justifyContent: 'center' },
   input: { minHeight: 46, backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingHorizontal: space.md, fontSize: 15, color: colors.ink },
+  sync: { gap: space.sm },
   line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: colors.border, paddingTop: space.sm },
 });

@@ -17,7 +17,7 @@ et le **socle de l’API centrale** (phase 2), auquel l’application se connect
 | `apps/mobile` — application Expo (iOS, Android, Web) | ✅ prototype fonctionnel |
 | `packages/shared` — types, corpus d’échantillon, contenus, assistant simulé | ✅ |
 | `apps/web` — site public + application Web (Next.js) | ⏳ à venir |
-| `apps/api` — API NestJS `/v1`, Drizzle, Neon PostgreSQL / PGlite | ✅ socle : auth, Bible, journal, IA, OpenAPI, tests e2e |
+| `apps/api` — API NestJS `/v1`, Drizzle, Neon PostgreSQL / PGlite | ✅ socle : auth, Bible, journal, IA, synchronisation, OpenAPI, tests e2e |
 
 ## Démarrer
 
@@ -48,6 +48,11 @@ Pour connecter l’application à l’API : `EXPO_PUBLIC_BEREA_API_URL=http://lo
 - **Bible** : traductions (statut des droits), livres, chapitres, recherche sans accents, vérification de références.
   Aucun texte servi pour une traduction dont les droits sont « en cours » (KJF).
 - **Journal privé** : CRUD paginé avec recherche, filtré par propriétaire côté serveur (une entrée d’autrui répond 404).
+- **Synchronisation hors ligne d’abord** (`POST /v1/sync`) du journal et des méditations : l’appareil envoie ses
+  modifications et reçoit celles du serveur depuis un **curseur** (séquence `sync_seq`, indépendante des horloges).
+  « La dernière modification gagne » sur `updatedAt` ; la version retenue est renvoyée en cas de conflit. Les
+  suppressions voyagent en **pierres tombales** vidées de leur contenu. L’API REST du journal et la synchronisation
+  partagent les mêmes données.
 - **IA** : abstraction fournisseur (`AiProvider`, seul `mock` disponible), **références revérifiées contre la base**
   avant renvoi, quotas quotidiens (membres / visiteurs), conversations persistantes pour les membres, suivi d’usage
   sans conserver le texte des questions (`ai_usage`).
@@ -94,8 +99,12 @@ Pour connecter l’application à l’API : `EXPO_PUBLIC_BEREA_API_URL=http://lo
 - **Assistant IA simulé** : réponses hors ligne pour quelques thèmes (Jean 1, Bérée, Psaume 23, Trinité, salut,
   baptême). Conformément au §9, l’application **n’appelle jamais un fournisseur de modèle** : définir
   `EXPO_PUBLIC_BEREA_API_URL` bascule sur `POST {API}/v1/ai/ask` (voir `apps/mobile/src/lib/assistant.ts`).
-- **Données** : stockées localement (AsyncStorage). Avec l’API, la connexion et les conversations IA sont reliées au
-  compte ; le journal, les méditations et les surlignages ne sont pas encore synchronisés.
+- **Données** : stockées localement (AsyncStorage), source de vérité sur l’appareil. Avec un compte, le **journal** et
+  les **méditations** se synchronisent automatiquement (connexion, retour au premier plan, quelques secondes après une
+  modification) et à la demande depuis « Mon compte » (`apps/mobile/src/lib/sync.tsx`, logique pure dans
+  `sync-core.ts`). À la première connexion, le contenu local rejoint le compte ; après une déconnexion, il reste sur
+  l’appareil. Surlignages, favoris, plans et mémorisation ne sont pas encore synchronisés. La réponse de
+  synchronisation n’est pas encore paginée (adapté à des volumes personnels).
 - **Visuels** : illustrations vectorielles provisoires (`apps/mobile/src/components/Art.tsx`) en attendant la
   banque d’images définitive. Contenus éditoriaux (études, publications) **fictifs / à valider**.
 
@@ -103,7 +112,7 @@ Pour connecter l’application à l’API : `EXPO_PUBLIC_BEREA_API_URL=http://lo
 
 ```
 apps/api/
-  src/auth/ bible/ journal/ ai/ health/   modules NestJS
+  src/auth/ bible/ journal/ sync/ ai/ health/   modules NestJS
   src/db/             schéma Drizzle, client Neon/PGlite, migrations, données de référence
   src/common/         configuration, validation zod, format d'erreur, corrélation
   drizzle/            migrations SQL versionnées
@@ -113,7 +122,7 @@ apps/mobile/
     (tabs)/           Accueil, Bible, Méditer, Assistant, Communauté
     etudes/ journal/ publication/  plans, memorisation, progression, parametres, compte
   src/components/     TopBar, Drawer, ModuleTile, Art, Logo, Sheet, ui
-  src/lib/            store (persistance locale), assistant (client API / simulé), utilitaires
+  src/lib/            store (persistance locale), session, sync, assistant (client API / simulé), utilitaires
   src/theme/          palette §4.1 (#0B2850, #1769B0, #8CCBFA, #EAF4FD, #D6A64B, #172B4D)
 packages/shared/src/
   types.ts            contrats de données partagés (préfigurent schémas & modèle Drizzle)
@@ -126,6 +135,6 @@ packages/shared/src/
 
 1. Valider le périmètre MVP et l’édition KJF (droits de reproduction, stockage, recherche, affichage).
 2. Créer le projet Neon (branches dev / préprod / prod) et déployer l’API.
-3. Synchroniser journal, méditations, surlignages et favoris avec l’API (mode hors ligne d’abord).
+3. Étendre la synchronisation aux surlignages, favoris, notes, plans et mémorisation ; paginer la réponse.
 4. Premier fournisseur IA réel derrière `AiProvider` (RAG pgvector, streaming SSE, jeux de tests anti-hallucination).
 5. `apps/web` (Next.js) avec la barre latérale rétractable desktop (§4.2), en réutilisant `packages/shared`.

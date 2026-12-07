@@ -5,7 +5,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import type { AppConfig } from '../common/config';
 import { CONFIG, DB } from '../common/tokens';
 import type { Db } from '../db/client';
-import { aiConversations, aiMessages, journalEntries, userSessions, users } from '../db/schema';
+import { aiConversations, aiMessages, journalEntries, meditations, userSessions, users } from '../db/schema';
 import { hashPassword, newToken, sha256, verifyPassword } from './password';
 
 export interface PublicUser {
@@ -82,7 +82,9 @@ export class AuthService {
   /** Export des données personnelles (RGPD, §5.1 / §13). */
   async exportData(userId: string) {
     const profile = await this.me(userId);
-    const journal = await this.db.select().from(journalEntries).where(eq(journalEntries.userId, userId));
+    const strip = <T extends { userId: string; changeSeq: number; deletedAt: Date | null }>({ userId: _u, changeSeq: _s, deletedAt: _d, ...r }: T) => r;
+    const journal = (await this.db.select().from(journalEntries).where(and(eq(journalEntries.userId, userId), isNull(journalEntries.deletedAt)))).map(strip);
+    const meditationList = (await this.db.select().from(meditations).where(and(eq(meditations.userId, userId), isNull(meditations.deletedAt)))).map(strip);
     const conversations = await this.db.select().from(aiConversations).where(eq(aiConversations.userId, userId));
     const messages = conversations.length
       ? await Promise.all(conversations.map((c) => this.db.select().from(aiMessages).where(eq(aiMessages.conversationId, c.id))))
@@ -91,6 +93,7 @@ export class AuthService {
       exportedAt: new Date().toISOString(),
       profile,
       journal,
+      meditations: meditationList,
       conversations: conversations.map((c, i) => ({ ...c, messages: messages[i] })),
     };
   }

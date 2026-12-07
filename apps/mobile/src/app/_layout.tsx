@@ -8,6 +8,7 @@ import { DrawerProvider } from '@/components/Drawer';
 import { SplashOverlay } from '@/components/SplashOverlay';
 import { SessionProvider } from '@/lib/session';
 import { StoreProvider, useStore } from '@/lib/store';
+import { SyncProvider } from '@/lib/sync';
 import { colors } from '@/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -33,7 +34,9 @@ export default function RootLayout() {
   return (
     <StoreProvider>
       <SessionProvider>
-        <Shell />
+        <SyncProvider>
+          <Shell />
+        </SyncProvider>
       </SessionProvider>
     </StoreProvider>
   );

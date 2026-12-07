@@ -1,6 +1,6 @@
-import type { AssistantAnswer, VerseRef } from '@berea/shared';
+import type { AssistantAnswer, MeditationStepId, VerseRef } from '@berea/shared';
 import { sql } from 'drizzle-orm';
-import { index, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, index, integer, jsonb, pgSequence, pgTable, serial, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 /**
  * Modèle de données — sous-ensemble MVP du cahier des charges §10.
@@ -81,6 +81,16 @@ export const bibleVerses = pgTable(
   ],
 );
 
+/* ---------- Synchronisation ---------- */
+
+/** Séquence globale de modifications : sert de curseur de synchronisation (indépendant des horloges). */
+export const syncSeq = pgSequence('sync_seq');
+const changeSeq = () =>
+  bigint('change_seq', { mode: 'number' })
+    .notNull()
+    .default(sql`nextval('sync_seq')`);
+export const nextChangeSeq = sql`nextval('sync_seq')`;
+
 /* ---------- Journal (privé) ---------- */
 
 export const journalEntries = pgTable(
@@ -98,10 +108,45 @@ export const journalEntries = pgTable(
       .notNull()
       .default(sql`'{}'::text[]`),
     references: jsonb('references').$type<VerseRef[]>().notNull().default([]),
+    /** Identifiant généré par l'appareil (clé de synchronisation). */
+    clientId: text('client_id').notNull(),
+    /** Pierre tombale : l'entrée supprimée est vidée de son contenu mais conservée pour la synchronisation. */
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    changeSeq: changeSeq(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index('journal_entries_user_idx').on(t.userId, t.updatedAt)],
+  (t) => [
+    index('journal_entries_user_idx').on(t.userId, t.updatedAt),
+    uniqueIndex('journal_entries_client_uq').on(t.userId, t.clientId),
+    index('journal_entries_seq_idx').on(t.userId, t.changeSeq),
+  ],
+);
+
+/* ---------- Méditation ---------- */
+
+export const meditations = pgTable(
+  'meditations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    clientId: text('client_id').notNull(),
+    passage: jsonb('passage').$type<VerseRef | null>(),
+    answers: jsonb('answers').$type<Partial<Record<MeditationStepId, string>>>().notNull().default({}),
+    references: jsonb('references').$type<VerseRef[]>().notNull().default([]),
+    tags: text('tags')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    status: text('status').notNull().default('draft'),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    changeSeq: changeSeq(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('meditations_client_uq').on(t.userId, t.clientId), index('meditations_seq_idx').on(t.userId, t.changeSeq)],
 );
 
 /* ---------- IA ---------- */

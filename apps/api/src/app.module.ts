@@ -12,6 +12,7 @@ import type { DatabaseHandle } from './db/client';
 import { DatabaseModule } from './db/database.module';
 import { HealthController } from './health/health.controller';
 import { JournalModule } from './journal/journal.module';
+import { SyncModule } from './sync/sync.module';
 
 @Module({})
 export class AppModule {
@@ -27,6 +28,7 @@ export class AppModule {
         BibleModule,
         JournalModule,
         AiModule,
+        SyncModule,
       ],
       controllers: [HealthController],
       providers: [
