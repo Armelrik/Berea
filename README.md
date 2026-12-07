@@ -71,7 +71,7 @@ sont jamais versionnées. Pour initialiser une branche : `DATABASE_URL=… npm r
 appliqué automatiquement au démarrage de l’API).
 
 **Application Web** : projet Vercel `berea-app` (racine `apps/mobile`, export Web d’Expo, connecté à l’API de
-production) → **https://berea-app.vercel.app** (adresse définitive dans le tableau de bord Vercel).
+production) → **https://berea-app-one.vercel.app**.
 
 **Déploiement** : projet Vercel `berea-api` (racine `apps/api`, relié au dépôt GitHub) →
 **https://berea-api-chi.vercel.app/v1** (documentation : `/docs`). L’API y tourne en fonction serverless
