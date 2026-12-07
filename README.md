@@ -53,9 +53,14 @@ Pour connecter l’application à l’API : `EXPO_PUBLIC_BEREA_API_URL=http://lo
   « La dernière modification gagne » sur `updatedAt` ; la version retenue est renvoyée en cas de conflit. Les
   suppressions voyagent en **pierres tombales** vidées de leur contenu. L’API REST du journal et la synchronisation
   partagent les mêmes données.
-- **IA** : abstraction fournisseur (`AiProvider`, seul `mock` disponible), **références revérifiées contre la base**
-  avant renvoi, quotas quotidiens (membres / visiteurs), conversations persistantes pour les membres, suivi d’usage
-  sans conserver le texte des questions (`ai_usage`).
+- **IA** : abstraction fournisseur (`AiProvider`) avec `mock` (hors ligne) et **`groq`** (modèle par défaut
+  `openai/gpt-oss-120b`, réponse JSON validée). Avant chaque appel, l’API **récupère les passages pertinents dans la
+  base** (références citées dans la question + recherche par mots-clés élargie au contexte) : ce sont les seules
+  sources que le modèle peut citer, par identifiant ; toute autre référence est écartée, puis tout est **revérifié
+  contre la base** avant renvoi. Consigne système versionnée (`src/ai/groq.ts`) : pas d’autorité divine, texte /
+  contexte / interprétations / limites séparés, incertitude explicite, résistance aux injections.
+  Quotas quotidiens (membres / visiteurs), conversations persistantes pour les membres, suivi d’usage et de tokens
+  sans conserver le texte des questions (`ai_usage`). En local derrière un proxy, lancer Node avec `NODE_USE_ENV_PROXY=1`.
 
 **Neon** : projet `berea` (`long-band-68078649`, région `aws-eu-central-1`, PostgreSQL 17), branches `prod`,
 `preprod` et `dev` (rôle `berea_app`, base `berea`). Les URL de connexion se récupèrent dans la console Neon et ne
@@ -67,7 +72,8 @@ appliqué automatiquement au démarrage de l’API).
 | `DATABASE_URL` | URL PostgreSQL / Neon ; vide = PGlite |
 | `PGLITE_DIR` | dossier de persistance PGlite (dev) |
 | `PORT` | port HTTP (3000) |
-| `AI_PROVIDER` | `mock` |
+| `AI_PROVIDER` | `mock` ou `groq` |
+| `GROQ_API_KEY` / `GROQ_MODEL` | clé Groq (serveur uniquement) / modèle (`openai/gpt-oss-120b`) |
 | `AI_DAILY_QUOTA` / `AI_ANON_DAILY_QUOTA` | quotas quotidiens membres (30) / visiteurs (10) |
 | `SESSION_DAYS` | durée des sessions (30) |
 | `CORS_ORIGINS` | origines autorisées, séparées par des virgules (vide = toutes, dev) |
@@ -101,8 +107,9 @@ appliqué automatiquement au démarrage de l’API).
 - **Texte biblique** : la traduction cible **KJF n’est pas intégrée** tant que son édition exacte et ses droits
   de diffusion ne sont pas validés (§13). Le prototype utilise un **échantillon Louis Segond 1910** (domaine public)
   — voir `packages/shared/src/bible/corpus-lsg.ts`. Les autres chapitres affichent un état vide explicite.
-- **Assistant IA simulé** : réponses hors ligne pour quelques thèmes (Jean 1, Bérée, Psaume 23, Trinité, salut,
-  baptême). Conformément au §9, l’application **n’appelle jamais un fournisseur de modèle** : définir
+- **Assistant IA** : simulé hors ligne (quelques thèmes) sans API ; réel via Groq avec l’API. La qualité dépend du
+  corpus : tant que seul l’échantillon LSG est en base, peu de passages sont citables. Pas encore de streaming ni de
+  recherche sémantique (pgvector). Conformément au §9, l’application **n’appelle jamais un fournisseur de modèle** : définir
   `EXPO_PUBLIC_BEREA_API_URL` bascule sur `POST {API}/v1/ai/ask` (voir `apps/mobile/src/lib/assistant.ts`).
 - **Données** : stockées localement (AsyncStorage), source de vérité sur l’appareil. Avec un compte, le **journal** et
   les **méditations** se synchronisent automatiquement (connexion, retour au premier plan, quelques secondes après une
@@ -141,5 +148,5 @@ packages/shared/src/
 1. Valider le périmètre MVP et l’édition KJF (droits de reproduction, stockage, recherche, affichage).
 2. Appliquer les migrations sur les branches Neon et déployer l’API.
 3. Étendre la synchronisation aux surlignages, favoris, notes, plans et mémorisation ; paginer la réponse.
-4. Premier fournisseur IA réel derrière `AiProvider` (RAG pgvector, streaming SSE, jeux de tests anti-hallucination).
+4. IA : corpus LSG complet, recherche sémantique pgvector, streaming SSE, jeu d’évaluation anti-hallucination.
 5. `apps/web` (Next.js) avec la barre latérale rétractable desktop (§4.2), en réutilisant `packages/shared`.

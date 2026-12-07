@@ -164,7 +164,7 @@ export default function AssistantScreen() {
           <Text style={styles.disclaimer}>
             {assistant.simulated
               ? 'Prototype : réponses simulées hors ligne. Vérifiez toujours les références dans le texte.'
-              : `Vérifiez toujours les références dans le texte.${quota ? ` Questions restantes aujourd’hui : ${quota.remaining}/${quota.limit}.` : ''}${session.user ? '' : ' Connectez-vous pour retrouver vos conversations.'}`}
+              : `Réponses générées par une IA, qui peut se tromper : vérifiez toujours dans le texte.${quota ? ` Questions restantes aujourd’hui : ${quota.remaining}/${quota.limit}.` : ''}${session.user ? '' : ' Connectez-vous pour retrouver vos conversations.'}`}
           </Text>
         </View>
       </KeyboardAvoidingView>

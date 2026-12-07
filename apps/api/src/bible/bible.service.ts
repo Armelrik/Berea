@@ -9,6 +9,21 @@ import { bibleBooks, bibleTranslations, bibleVerses } from '../db/schema';
 
 export const DEFAULT_TRANSLATION = 'LSG';
 
+export interface Passage {
+  ref: VerseRef;
+  /** Identifiant stable transmis au modèle : « JHN.3.16 » ou « JHN.3.16-17 ». */
+  id: string;
+  label: string;
+  text: string;
+}
+
+/** Mots vides ignorés pour la recherche de passages (après normalisation). */
+const STOPWORDS = new Set(
+  'alors aussi autre avec avoir bible cela celle celui cette comme dans dire donc elle elles encore entre etait etre faire fait leur leurs mais meme nous notre parce pour pourquoi quand quel quelle quels quelles qu est que qui sans selon sont sous suis tout tous toute toutes tres votre vous dieu explique expliquer passage verset versets texte signifie veut'.split(' '),
+);
+
+const passageId = (r: VerseRef) => `${r.bookId}.${r.chapter}.${r.verse}${r.verseEnd && r.verseEnd !== r.verse ? `-${r.verseEnd}` : ''}`;
+
 @Injectable()
 export class BibleService {
   constructor(@Inject(DB) private readonly db: Db) {}
@@ -58,6 +73,90 @@ export class BibleService {
       reference: ref ? { ...ref, label: formatRef(ref) } : null,
       results: rows.map(({ position: _p, ...r }) => ({ ...r, label: formatRef(r) })),
     };
+  }
+
+  /**
+   * Récupération des passages pertinents pour l'assistant (RAG lexical, en attendant pgvector) :
+   * références citées explicitement dans la question, puis versets contenant ses mots-clés.
+   * Seuls des textes présents dans la base sont transmis au modèle.
+   */
+  async retrieve(question: string, limit = 12, translationId = DEFAULT_TRANSLATION): Promise<Passage[]> {
+    const out: Passage[] = [];
+    const seen = new Set<string>();
+    const add = (ref: VerseRef, verses: { verse: number; text: string }[]) => {
+      if (!verses.length) return;
+      const r = { ...ref, verse: verses[0].verse, verseEnd: verses.length > 1 ? verses[verses.length - 1].verse : undefined };
+      const id = passageId(r);
+      if (seen.has(id)) return;
+      seen.add(id);
+      out.push({ ref: r, id, label: formatRef(r), text: verses.map((v) => (verses.length > 1 ? `${v.verse} ${v.text}` : v.text)).join(' ') });
+    };
+
+    // 1. Références explicites (« Jean 3:16 », « Actes 17.10-12 », « Psaume 23 »).
+    const refPattern = /([1-3]\s?)?[A-Za-zÀ-ÿ]{2,}\.?\s+\d{1,3}(?:\s*[:.,]\s*\d{1,3}(?:\s*[-–]\s*\d{1,3})?)?/g;
+    for (const m of question.matchAll(refPattern)) {
+      const ref = parseRef(m[0]);
+      if (!ref) continue;
+      const from = ref.wholeChapter ? 1 : ref.verse;
+      const to = ref.wholeChapter ? 200 : (ref.verseEnd ?? ref.verse);
+      const verses = await this.db
+        .select({ verse: bibleVerses.verse, text: bibleVerses.text })
+        .from(bibleVerses)
+        .where(
+          and(
+            eq(bibleVerses.translationId, translationId),
+            eq(bibleVerses.bookId, ref.bookId),
+            eq(bibleVerses.chapter, ref.chapter),
+            between(bibleVerses.verse, from, Math.min(to, from + 30)),
+          ),
+        )
+        .orderBy(asc(bibleVerses.verse));
+      add(ref, verses);
+    }
+
+    // 2. Mots-clés : versets classés par nombre de mots-clés présents.
+    const words = [...new Set(normalizeText(question).split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !STOPWORDS.has(w)))].slice(0, 8);
+    if (words.length && out.length < limit) {
+      // Racine courte pour tolérer pluriels et conjugaisons simples (« examinaient » / « examiner »).
+      const stems = words.map((w) => (w.length > 6 ? w.slice(0, w.length - 2) : w));
+      const score = sql<number>`(${sql.join(
+        stems.map((st) => sql`(case when ${bibleVerses.textNormalized} like ${`%${st}%`} then 1 else 0 end)`),
+        sql` + `,
+      )})`;
+      const rows = await this.db
+        .select({ bookId: bibleVerses.bookId, chapter: bibleVerses.chapter, verse: bibleVerses.verse, text: bibleVerses.text, score })
+        .from(bibleVerses)
+        .where(and(eq(bibleVerses.translationId, translationId), or(...stems.map((st) => like(bibleVerses.textNormalized, `%${st}%`)))))
+        .orderBy(sql`5 desc`, asc(bibleVerses.bookId), asc(bibleVerses.chapter), asc(bibleVerses.verse))
+        .limit(limit);
+      // Chaque verset trouvé est élargi à son voisinage (±2 versets) : le sens dépend du contexte.
+      const covered = new Set<string>();
+      for (const r of rows.slice(0, 6)) {
+        if (covered.has(`${r.bookId}.${r.chapter}.${r.verse}`)) continue;
+        const verses = await this.db
+          .select({ verse: bibleVerses.verse, text: bibleVerses.text })
+          .from(bibleVerses)
+          .where(
+            and(
+              eq(bibleVerses.translationId, translationId),
+              eq(bibleVerses.bookId, r.bookId),
+              eq(bibleVerses.chapter, r.chapter),
+              between(bibleVerses.verse, Math.max(1, r.verse - 2), r.verse + 2),
+            ),
+          )
+          .orderBy(asc(bibleVerses.verse));
+        // Ne garder qu'une suite continue de versets autour du verset trouvé.
+        const at = verses.findIndex((v) => v.verse === r.verse);
+        let lo = at;
+        let hi = at;
+        while (lo > 0 && verses[lo - 1].verse === verses[lo].verse - 1) lo--;
+        while (hi < verses.length - 1 && verses[hi + 1].verse === verses[hi].verse + 1) hi++;
+        const run = verses.slice(lo, hi + 1);
+        run.forEach((v) => covered.add(`${r.bookId}.${r.chapter}.${v.verse}`));
+        add({ bookId: r.bookId, chapter: r.chapter, verse: r.verse }, run);
+      }
+    }
+    return out.slice(0, limit);
   }
 
   /**

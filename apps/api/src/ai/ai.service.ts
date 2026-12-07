@@ -75,7 +75,8 @@ export class AiService {
 
     let result;
     try {
-      result = await this.provider.generate({ question: input.question, mode: input.mode, history });
+      const passages = await this.bible.retrieve(input.question);
+      result = await this.provider.generate({ question: input.question, mode: input.mode, history, passages });
     } catch (e) {
       await this.db.insert(aiUsage).values({ ...base, latencyMs: Date.now() - started, status: 'error' });
       this.logger.error(`Fournisseur ${this.provider.name} en échec : ${e instanceof Error ? e.message : e}`);

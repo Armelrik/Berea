@@ -10,6 +10,6 @@ import { createAiProvider } from './provider';
 @Module({
   imports: [BibleModule],
   controllers: [AiController],
-  providers: [AiService, { provide: AI_PROVIDER, useFactory: (c: AppConfig) => createAiProvider(c.aiProvider), inject: [CONFIG] }],
+  providers: [AiService, { provide: AI_PROVIDER, useFactory: (c: AppConfig) => createAiProvider(c), inject: [CONFIG] }],
 })
 export class AiModule {}
