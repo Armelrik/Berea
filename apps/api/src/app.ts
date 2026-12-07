@@ -10,6 +10,7 @@ import { requestId } from './common/request-id';
 import type { DatabaseHandle } from './db/client';
 
 export const API_PREFIX = 'v1';
+const SWAGGER_UI_VERSION = '5.35.0';
 
 export async function createApp(opts: { config?: Partial<AppConfig>; database?: DatabaseHandle; logger?: boolean } = {}) {
   const config: AppConfig = { ...loadConfig(), ...opts.config };
@@ -25,8 +26,15 @@ export async function createApp(opts: { config?: Partial<AppConfig>; database?: 
   app.enableShutdownHooks();
 
   const document = buildOpenApi(app);
-  SwaggerModule.setup('docs', app, document, { jsonDocumentUrl: 'docs/openapi.json' });
+  SwaggerModule.setup('docs', app, document, { jsonDocumentUrl: 'docs/openapi.json', ...swaggerAssets() });
   return { app, document };
+}
+
+/** En serverless, les fichiers de swagger-ui-dist ne sont pas embarqués : ils viennent du CDN (version figée). */
+function swaggerAssets() {
+  if (!process.env.VERCEL) return {};
+  const cdn = `https://cdn.jsdelivr.net/npm/swagger-ui-dist@${SWAGGER_UI_VERSION}`;
+  return { customCssUrl: `${cdn}/swagger-ui.css`, customJs: [`${cdn}/swagger-ui-bundle.js`, `${cdn}/swagger-ui-standalone-preset.js`] };
 }
 
 function buildOpenApi(app: NestExpressApplication): OpenAPIObject {

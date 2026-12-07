@@ -67,6 +67,13 @@ Pour connecter l’application à l’API : `EXPO_PUBLIC_BEREA_API_URL=http://lo
 sont jamais versionnées. Pour initialiser une branche : `DATABASE_URL=… npm run db:migrate` (le schéma est aussi
 appliqué automatiquement au démarrage de l’API).
 
+**Déploiement** : projet Vercel `berea-api` (racine `apps/api`, relié au dépôt GitHub) →
+**https://berea-api-chi.vercel.app/v1** (documentation : `/docs`). L’API y tourne en fonction serverless
+(`api/index.mjs` → `dist/serverless.mjs`, bundle ESM autonome) sur la branche Neon `prod` via le pooler de connexions ;
+les migrations s’appliquent au démarrage à froid. Variables définies dans Vercel : `DATABASE_URL` (sensible),
+`AI_PROVIDER`, `GROQ_MODEL`, quotas — `GROQ_API_KEY` à ajouter dans Vercel pour activer Groq.
+Pour brancher l’application : `EXPO_PUBLIC_BEREA_API_URL=https://berea-api-chi.vercel.app`.
+
 | Variable | Rôle |
 | --- | --- |
 | `DATABASE_URL` | URL PostgreSQL / Neon ; vide = PGlite |
@@ -146,7 +153,7 @@ packages/shared/src/
 ## Prochaines étapes suggérées
 
 1. Valider le périmètre MVP et l’édition KJF (droits de reproduction, stockage, recherche, affichage).
-2. Appliquer les migrations sur les branches Neon et déployer l’API.
+2. Ajouter `GROQ_API_KEY` dans Vercel, restreindre `CORS_ORIGINS`, environnements preview → branche Neon `preprod`.
 3. Étendre la synchronisation aux surlignages, favoris, notes, plans et mémorisation ; paginer la réponse.
 4. IA : corpus LSG complet, recherche sémantique pgvector, streaming SSE, jeu d’évaluation anti-hallucination.
 5. `apps/web` (Next.js) avec la barre latérale rétractable desktop (§4.2), en réutilisant `packages/shared`.

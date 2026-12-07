@@ -22,5 +22,16 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     ready = undefined; // nouvel essai à la requête suivante
     throw e;
   });
-  (await ready)(req, res);
+  let app: Handler;
+  try {
+    app = await ready;
+  } catch (e) {
+    console.error('Démarrage de l’API impossible :', e instanceof Error ? e.message : e);
+    res.statusCode = 503;
+    res.setHeader('content-type', 'application/json');
+    res.setHeader('retry-after', '5');
+    res.end(JSON.stringify({ error: { code: 'STARTING_FAILED', message: 'Service momentanément indisponible, réessayez dans quelques secondes.' } }));
+    return;
+  }
+  app(req, res);
 }
