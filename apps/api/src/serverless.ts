@@ -11,7 +11,7 @@ let ready: Promise<Handler> | undefined;
 
 async function init(): Promise<Handler> {
   // En production, jamais de base embarquée en mémoire : les données seraient perdues.
-  if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL manquante : configurez la branche Neon de cet environnement.');
+  if (process.env.VERCEL && !process.env.DATABASE_URL) throw new Error('DATABASE_URL manquante : configurez la branche Neon de cet environnement.');
   const { app } = await createApp();
   await app.init();
   return app.getHttpAdapter().getInstance() as Handler;
