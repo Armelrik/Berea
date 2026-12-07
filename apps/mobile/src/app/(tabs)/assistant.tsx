@@ -10,6 +10,7 @@ import { BarButton, TopBar } from '@/components/TopBar';
 import { Card, Chip, EmptyState, Notice, RefChip, T } from '@/components/ui';
 import { assistant } from '@/lib/assistant';
 import { confirmDelete } from '@/lib/confirm';
+import { useSession } from '@/lib/session';
 import { now, uid, useActions, useStore } from '@/lib/store';
 import { colors, MAX_WIDTH, radius, space } from '@/theme';
 
@@ -26,6 +27,8 @@ const newConversation = (): AiConversation => ({ id: uid(), title: 'Nouvelle con
 export default function AssistantScreen() {
   const params = useLocalSearchParams<{ q?: string }>();
   const { state } = useStore();
+  const session = useSession();
+  const [quota, setQuota] = useState<{ remaining: number; limit: number } | null>(null);
   const actions = useActions();
   const [conv, setConv] = useState<AiConversation>(newConversation);
   const [mode, setMode] = useState<AssistantMode>('expliquer');
@@ -70,7 +73,8 @@ export default function AssistantScreen() {
     setPending(true);
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
     try {
-      const answer = await assistant.ask({ question: q, mode, conversationId: next.id });
+      const answer = await assistant.ask({ question: q, mode, conversationId: next.id, token: session.token });
+      if (answer.meta?.quota) setQuota(answer.meta.quota);
       const aMsg: AiMessage = { id: uid(), role: 'assistant', text: answer.summary, answer, createdAt: now() };
       next = { ...next, messages: [...next.messages, aMsg], updatedAt: now() };
       setConv(next);
@@ -157,7 +161,11 @@ export default function AssistantScreen() {
               <Icon name="send" size={18} color={colors.surface} />
             </Pressable>
           </View>
-          {assistant.simulated && <Text style={styles.disclaimer}>Prototype : réponses simulées hors ligne. Vérifiez toujours les références dans le texte.</Text>}
+          <Text style={styles.disclaimer}>
+            {assistant.simulated
+              ? 'Prototype : réponses simulées hors ligne. Vérifiez toujours les références dans le texte.'
+              : `Vérifiez toujours les références dans le texte.${quota ? ` Questions restantes aujourd’hui : ${quota.remaining}/${quota.limit}.` : ''}${session.user ? '' : ' Connectez-vous pour retrouver vos conversations.'}`}
+          </Text>
         </View>
       </KeyboardAvoidingView>
 

@@ -113,6 +113,8 @@ export interface AssistantAnswer {
   references: VerseRef[];
   /** Niveau de certitude global exprimé par l'assistant. */
   certainty: 'texte-explicite' | 'debattu' | 'incertain';
+  /** Métadonnées renvoyées par l'API (fournisseur, quota) — absentes en mode simulé local. */
+  meta?: { provider: string; model: string; quota?: { limit: number; used: number; remaining: number } };
 }
 
 export interface AiMessage {

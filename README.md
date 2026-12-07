@@ -9,15 +9,15 @@ Référence produit : *Cahier des charges fonctionnel & technique v3.0* (7 déce
 
 ## État du dépôt
 
-Premier incrément (phase 1 « Cadrage & UX/UI » du cahier des charges) : un **prototype mobile testable**
-qui met en œuvre la direction graphique validée (maquettes) et les parcours principaux, hors ligne.
+Incréments réalisés : un **prototype mobile testable** (direction graphique validée, parcours principaux)
+et le **socle de l’API centrale** (phase 2), auquel l’application se connecte lorsqu’une URL d’API est définie.
 
 | Élément | Statut |
 | --- | --- |
 | `apps/mobile` — application Expo (iOS, Android, Web) | ✅ prototype fonctionnel |
 | `packages/shared` — types, corpus d’échantillon, contenus, assistant simulé | ✅ |
 | `apps/web` — site public + application Web (Next.js) | ⏳ à venir |
-| `apps/api` — API NestJS `/v1`, Neon PostgreSQL, Drizzle | ⏳ à venir |
+| `apps/api` — API NestJS `/v1`, Drizzle, Neon PostgreSQL / PGlite | ✅ socle : auth, Bible, journal, IA, OpenAPI, tests e2e |
 
 ## Démarrer
 
@@ -25,9 +25,42 @@ qui met en œuvre la direction graphique validée (maquettes) et les parcours pr
 npm install                # à la racine (workspaces npm)
 npm run mobile             # serveur Expo (QR code pour Expo Go / simulateurs)
 npm run mobile:web         # version Web dans le navigateur
+npm run api                # API sur http://localhost:3000/v1 — documentation : /docs
 npm run typecheck          # vérification TypeScript de tous les paquets
 npm run lint
+npm test                   # tests e2e de l'API (base PGlite en mémoire)
 ```
+
+Pour connecter l’application à l’API : `EXPO_PUBLIC_BEREA_API_URL=http://localhost:3000 npm run mobile:web`
+(sur téléphone, utiliser l’adresse IP de l’ordinateur). Sans cette variable, l’application reste entièrement hors ligne.
+
+## API centrale (`apps/api`)
+
+- **NestJS**, préfixe versionné `/v1`, documentation **OpenAPI** sur `/docs` (contrat exporté dans `apps/api/openapi.json`
+  via `npm run openapi`).
+- **Base** : `DATABASE_URL` → PostgreSQL (une **branche Neon** par environnement) ; sinon **PGlite** embarqué
+  (en mémoire, ou persistant avec `PGLITE_DIR`). Schéma **Drizzle** + migrations SQL versionnées (`apps/api/drizzle`),
+  appliquées au démarrage (désactivable : `DB_AUTO_MIGRATE=false`, puis `npm run db:migrate`).
+- **Validation** par les schémas zod partagés (`packages/shared/src/schemas.ts`), **erreurs normalisées**
+  `{ error: { code, message, details?, requestId } }`, identifiant de corrélation `x-request-id`, limitation de débit.
+- **Auth** : e-mail / mot de passe (scrypt), jetons de session opaques stockés hachés, déconnexion de tous les
+  appareils, export des données et suppression du compte (cascade).
+- **Bible** : traductions (statut des droits), livres, chapitres, recherche sans accents, vérification de références.
+  Aucun texte servi pour une traduction dont les droits sont « en cours » (KJF).
+- **Journal privé** : CRUD paginé avec recherche, filtré par propriétaire côté serveur (une entrée d’autrui répond 404).
+- **IA** : abstraction fournisseur (`AiProvider`, seul `mock` disponible), **références revérifiées contre la base**
+  avant renvoi, quotas quotidiens (membres / visiteurs), conversations persistantes pour les membres, suivi d’usage
+  sans conserver le texte des questions (`ai_usage`).
+
+| Variable | Rôle |
+| --- | --- |
+| `DATABASE_URL` | URL PostgreSQL / Neon ; vide = PGlite |
+| `PGLITE_DIR` | dossier de persistance PGlite (dev) |
+| `PORT` | port HTTP (3000) |
+| `AI_PROVIDER` | `mock` |
+| `AI_DAILY_QUOTA` / `AI_ANON_DAILY_QUOTA` | quotas quotidiens membres (30) / visiteurs (10) |
+| `SESSION_DAYS` | durée des sessions (30) |
+| `CORS_ORIGINS` | origines autorisées, séparées par des virgules (vide = toutes, dev) |
 
 ## Ce que contient le prototype mobile
 
@@ -61,13 +94,20 @@ npm run lint
 - **Assistant IA simulé** : réponses hors ligne pour quelques thèmes (Jean 1, Bérée, Psaume 23, Trinité, salut,
   baptême). Conformément au §9, l’application **n’appelle jamais un fournisseur de modèle** : définir
   `EXPO_PUBLIC_BEREA_API_URL` bascule sur `POST {API}/v1/ai/ask` (voir `apps/mobile/src/lib/assistant.ts`).
-- **Données** : stockées localement (AsyncStorage). Pas encore de compte ni de synchronisation (à venir avec l’API).
+- **Données** : stockées localement (AsyncStorage). Avec l’API, la connexion et les conversations IA sont reliées au
+  compte ; le journal, les méditations et les surlignages ne sont pas encore synchronisés.
 - **Visuels** : illustrations vectorielles provisoires (`apps/mobile/src/components/Art.tsx`) en attendant la
   banque d’images définitive. Contenus éditoriaux (études, publications) **fictifs / à valider**.
 
 ## Structure
 
 ```
+apps/api/
+  src/auth/ bible/ journal/ ai/ health/   modules NestJS
+  src/db/             schéma Drizzle, client Neon/PGlite, migrations, données de référence
+  src/common/         configuration, validation zod, format d'erreur, corrélation
+  drizzle/            migrations SQL versionnées
+  test/               tests e2e (supertest + PGlite)
 apps/mobile/
   src/app/            routes Expo Router
     (tabs)/           Accueil, Bible, Méditer, Assistant, Communauté
@@ -85,6 +125,7 @@ packages/shared/src/
 ## Prochaines étapes suggérées
 
 1. Valider le périmètre MVP et l’édition KJF (droits de reproduction, stockage, recherche, affichage).
-2. Socle `apps/api` (NestJS + Drizzle + Neon, OpenAPI `/v1`) et authentification ; brancher le client mobile.
-3. `apps/web` (Next.js) avec la barre latérale rétractable desktop (§4.2), en réutilisant `packages/shared`.
-4. Service IA (RAG pgvector, citations validées, quotas, streaming) derrière `/v1/ai`.
+2. Créer le projet Neon (branches dev / préprod / prod) et déployer l’API.
+3. Synchroniser journal, méditations, surlignages et favoris avec l’API (mode hors ligne d’abord).
+4. Premier fournisseur IA réel derrière `AiProvider` (RAG pgvector, streaming SSE, jeux de tests anti-hallucination).
+5. `apps/web` (Next.js) avec la barre latérale rétractable desktop (§4.2), en réutilisant `packages/shared`.

@@ -6,3 +6,4 @@ export * from './content/studies';
 export * from './content/community';
 export * from './content/plans';
 export * from './assistant/mock';
+export * from './schemas';

@@ -6,6 +6,7 @@ import { View } from 'react-native';
 
 import { DrawerProvider } from '@/components/Drawer';
 import { SplashOverlay } from '@/components/SplashOverlay';
+import { SessionProvider } from '@/lib/session';
 import { StoreProvider, useStore } from '@/lib/store';
 import { colors } from '@/theme';
 
@@ -31,7 +32,9 @@ function Shell() {
 export default function RootLayout() {
   return (
     <StoreProvider>
-      <Shell />
+      <SessionProvider>
+        <Shell />
+      </SessionProvider>
     </StoreProvider>
   );
 }

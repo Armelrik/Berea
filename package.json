@@ -1,11 +1,19 @@
 {
   "name": "berea",
   "private": true,
-  "workspaces": ["apps/*", "packages/*"],
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
     "mobile": "npm run start -w @berea/mobile",
     "mobile:web": "npm run web -w @berea/mobile",
+    "api": "npm run dev -w @berea/api",
+    "api:build": "npm run build -w @berea/api",
+    "db:migrate": "npm run db:migrate -w @berea/api",
+    "openapi": "npm run openapi -w @berea/api",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "lint": "npm run lint --workspaces --if-present"
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
   }
 }
