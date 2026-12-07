@@ -78,8 +78,22 @@ describe('Bible', () => {
     const ok = await http.get('/v1/bible/verify').query({ ref: 'Jean 1:1-3' }).expect(200);
     expect(ok.body).toMatchObject({ valid: true });
     expect(ok.body.verses).toHaveLength(3);
-    const ko = await http.get('/v1/bible/verify').query({ ref: 'Jean 1:40' }).expect(200);
+    const ko = await http.get('/v1/bible/verify').query({ ref: 'Jean 1:60' }).expect(200); // Jean 1 compte 51 versets
     expect(ko.body.valid).toBe(false);
+  });
+
+  it('sert le texte intégral Louis Segond 1910', async () => {
+    const rev = await http.get('/v1/bible/LSG/REV/22').expect(200);
+    expect(rev.body.verses).toHaveLength(21);
+    const ps = await http.get('/v1/bible/LSG/PSA/119').expect(200);
+    expect(ps.body.verses).toHaveLength(176);
+    const jn = await http.get('/v1/bible/verify').query({ ref: 'Jean 3:16' }).expect(200);
+    expect(jn.body.verses[0].text).toMatch(/^Car Dieu a tant aimé le monde/);
+  });
+
+  it('recherche sans tenir compte des accents ni du type d’apostrophe', async () => {
+    const res = await http.get('/v1/bible/search').query({ q: "qu'il a donné son Fils", limit: 5 }).expect(200);
+    expect(res.body.results.map((r: { label: string }) => r.label)).toContain('Jean 3:16');
   });
 });
 

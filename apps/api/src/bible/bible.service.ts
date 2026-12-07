@@ -94,9 +94,12 @@ export class BibleService {
 
     // 1. Références explicites (« Jean 3:16 », « Actes 17.10-12 », « Psaume 23 »).
     const refPattern = /([1-3]\s?)?[A-Za-zÀ-ÿ]{2,}\.?\s+\d{1,3}(?:\s*[:.,]\s*\d{1,3}(?:\s*[-–]\s*\d{1,3})?)?/g;
+    let rest = question;
     for (const m of question.matchAll(refPattern)) {
       const ref = parseRef(m[0]);
       if (!ref) continue;
+      // Les mots de la référence (« Romains ») ne doivent pas servir de mots-clés.
+      rest = rest.replace(m[0], ' ');
       const from = ref.wholeChapter ? 1 : ref.verse;
       const to = ref.wholeChapter ? 200 : (ref.verseEnd ?? ref.verse);
       const verses = await this.db
@@ -115,7 +118,9 @@ export class BibleService {
     }
 
     // 2. Mots-clés : versets classés par nombre de mots-clés présents.
-    const words = [...new Set(normalizeText(question).split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !STOPWORDS.has(w)))].slice(0, 8);
+    const words = [...new Set(normalizeText(rest).split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !STOPWORDS.has(w)))].slice(0, 8);
+    // Une question sur un passage précis garde peu de passages annexes, pour ne pas diluer le contexte.
+    const keywordLimit = out.length ? 3 : 6;
     if (words.length && out.length < limit) {
       // Racine courte pour tolérer pluriels et conjugaisons simples (« examinaient » / « examiner »).
       const stems = words.map((w) => (w.length > 6 ? w.slice(0, w.length - 2) : w));
@@ -126,12 +131,14 @@ export class BibleService {
       const rows = await this.db
         .select({ bookId: bibleVerses.bookId, chapter: bibleVerses.chapter, verse: bibleVerses.verse, text: bibleVerses.text, score })
         .from(bibleVerses)
+        .innerJoin(bibleBooks, eq(bibleBooks.id, bibleVerses.bookId))
         .where(and(eq(bibleVerses.translationId, translationId), or(...stems.map((st) => like(bibleVerses.textNormalized, `%${st}%`)))))
-        .orderBy(sql`5 desc`, asc(bibleVerses.bookId), asc(bibleVerses.chapter), asc(bibleVerses.verse))
+        // Plus de mots-clés d'abord ; à égalité, versets courts (mot-clé plus central), puis ordre canonique.
+        .orderBy(sql`5 desc`, sql`length(${bibleVerses.text}) asc`, asc(bibleBooks.position), asc(bibleVerses.chapter), asc(bibleVerses.verse))
         .limit(limit);
       // Chaque verset trouvé est élargi à son voisinage (±2 versets) : le sens dépend du contexte.
       const covered = new Set<string>();
-      for (const r of rows.slice(0, 6)) {
+      for (const r of rows.slice(0, keywordLimit)) {
         if (covered.has(`${r.bookId}.${r.chapter}.${r.verse}`)) continue;
         const verses = await this.db
           .select({ verse: bibleVerses.verse, text: bibleVerses.text })

@@ -3,7 +3,6 @@ import {
   KIND_LABELS,
   formatRef,
   parseRef,
-  verifyRef,
   type ArtVariant,
   type CommunityCategory,
   type CommunityKind,
@@ -16,6 +15,7 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { TopBar } from '@/components/TopBar';
 import { Button, Chip, Notice, RefChip, Screen, Segmented, T } from '@/components/ui';
+import { isRefAvailable } from '@/lib/bible';
 import { now, uid, useActions, useStore } from '@/lib/store';
 import { colors, radius, space } from '@/theme';
 
@@ -114,7 +114,7 @@ export default function NewPost() {
             {refs.map((r, i) => (
               <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                 <RefChip r={r} onPress={() => setRefs((x) => x.filter((_, j) => j !== i))} />
-                {!verifyRef(r) && <Text style={T.caption}>(hors échantillon)</Text>}
+                {!isRefAvailable(r) && <Text style={T.caption}>(référence introuvable)</Text>}
               </View>
             ))}
           </View>

@@ -71,6 +71,25 @@ export function resolveReferences(ids: string[], allowed: Map<string, VerseRef>)
   return out;
 }
 
+/** Le fournisseur est saturé (limite de débit) : erreur distincte pour un message adapté. */
+export class AiBusyError extends Error {
+  constructor(readonly retryAfterSeconds: number) {
+    super(`Limite de débit du fournisseur atteinte (réessayer dans ${retryAfterSeconds} s).`);
+  }
+}
+
+/** Délai demandé par Groq (en-tête retry-after ou « try again in 1.5s / 330ms »), en millisecondes. */
+function retryDelayMs(res: Response, body: string): number {
+  const header = Number(res.headers.get('retry-after'));
+  if (Number.isFinite(header) && header > 0) return header * 1000;
+  const m = body.match(/try again in ([\d.]+)(ms|s)/i);
+  if (m) return Number(m[1]) * (m[2].toLowerCase() === 'ms' ? 1 : 1000);
+  return 10_000;
+}
+
+const MAX_INLINE_WAIT_MS = 4000;
+const MAX_CONTEXT_CHARS = 7000;
+
 export class GroqAiProvider implements AiProvider {
   readonly name = 'groq';
   readonly model: string;
@@ -81,8 +100,18 @@ export class GroqAiProvider implements AiProvider {
   }
 
   async generate({ question, mode, history, passages }: AiGenerateInput): Promise<AiGenerateResult> {
-    const context = passages.length
-      ? passages.map((p) => `[${p.id}] ${p.label} (LSG 1910) : ${p.text}`).join('\n')
+    // Budget de contexte (~2 000 tokens) : l'offre gratuite de Groq limite les tokens par minute.
+    const lines: string[] = [];
+    let size = 0;
+    for (const p of passages) {
+      const line = `[${p.id}] ${p.label} (LSG 1910) : ${p.text}`;
+      if (lines.length && size + line.length > MAX_CONTEXT_CHARS) break;
+      lines.push(line);
+      size += line.length;
+    }
+    const sent = passages.slice(0, lines.length);
+    const context = lines.length
+      ? lines.join('\n')
       : '(aucun passage pertinent trouvé dans le corpus disponible)';
 
     const messages = [
@@ -94,18 +123,16 @@ export class GroqAiProvider implements AiProvider {
       },
     ];
 
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), this.opts.timeoutMs);
-    let res: Response;
-    try {
-      res = await fetch(`${this.opts.baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${this.opts.apiKey}` },
-        body: JSON.stringify({ model: this.model, messages, temperature: 0.3, max_completion_tokens: 2500, response_format: { type: 'json_object' } }),
-        signal: ctrl.signal,
-      });
-    } finally {
-      clearTimeout(timer);
+    const body = JSON.stringify({ model: this.model, messages, temperature: 0.3, max_completion_tokens: 2500, response_format: { type: 'json_object' } });
+    let res = await this.post(body);
+    // Limite de débit : une nouvelle tentative si l'attente demandée est courte.
+    if (res.status === 429) {
+      const text = await res.text().catch(() => '');
+      const wait = retryDelayMs(res, text);
+      if (wait > MAX_INLINE_WAIT_MS) throw new AiBusyError(Math.ceil(wait / 1000));
+      await new Promise((r) => setTimeout(r, wait + 150));
+      res = await this.post(body);
+      if (res.status === 429) throw new AiBusyError(Math.ceil(retryDelayMs(res, await res.text().catch(() => '')) / 1000));
     }
     if (!res.ok) {
       const detail = (await res.text().catch(() => '')).slice(0, 300);
@@ -123,7 +150,7 @@ export class GroqAiProvider implements AiProvider {
       throw new Error('Réponse du modèle non conforme au format attendu.');
     }
 
-    const allowed = new Map(passages.map((p) => [p.id.toUpperCase(), p.ref]));
+    const allowed = new Map(sent.map((p) => [p.id.toUpperCase(), p.ref]));
     const answer: AssistantAnswer = {
       summary: parsed.summary,
       sections: parsed.sections,
@@ -131,5 +158,20 @@ export class GroqAiProvider implements AiProvider {
       certainty: parsed.certainty,
     };
     return { answer, usage: { inputTokens: data.usage?.prompt_tokens ?? 0, outputTokens: data.usage?.completion_tokens ?? 0 } };
+  }
+
+  private async post(body: string): Promise<Response> {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), this.opts.timeoutMs);
+    try {
+      return await fetch(`${this.opts.baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${this.opts.apiKey}` },
+        body,
+        signal: ctrl.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
   }
 }

@@ -29,7 +29,7 @@ export class DatabaseModule implements OnModuleInit, OnApplicationShutdown {
   async onModuleInit() {
     if (!this.config.autoMigrate) return;
     await this.handle.migrate();
-    const { verses } = await seedReferenceData(this.handle.db);
+    const { verses } = await seedReferenceData(this.handle.db, { log: (m) => this.logger.log(m) });
     this.logger.log(`Base ${this.handle.kind} prête — ${verses} versets.`);
   }
 

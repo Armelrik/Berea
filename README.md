@@ -45,8 +45,11 @@ Pour connecter l’application à l’API : `EXPO_PUBLIC_BEREA_API_URL=http://lo
   `{ error: { code, message, details?, requestId } }`, identifiant de corrélation `x-request-id`, limitation de débit.
 - **Auth** : e-mail / mot de passe (scrypt), jetons de session opaques stockés hachés, déconnexion de tous les
   appareils, export des données et suppression du compte (cascade).
-- **Bible** : traductions (statut des droits), livres, chapitres, recherche sans accents, vérification de références.
-  Aucun texte servi pour une traduction dont les droits sont « en cours » (KJF).
+- **Bible** : **Louis Segond 1910 intégrale** (66 livres, 31 170 versets, domaine public, source
+  [eBible.org](https://ebible.org/details.php?id=fraLSG), fichier `apps/api/data/lsg1910.json`), importée en base au
+  démarrage si des versets manquent. Traductions (statut des droits), livres, chapitres, recherche sans accents ni
+  distinction d’apostrophes, vérification de références. Aucun texte servi pour une traduction dont les droits sont
+  « en cours » (KJF).
 - **Journal privé** : CRUD paginé avec recherche, filtré par propriétaire côté serveur (une entrée d’autrui répond 404).
 - **Synchronisation hors ligne d’abord** (`POST /v1/sync`) du journal et des méditations : l’appareil envoie ses
   modifications et reçoit celles du serveur depuis un **curseur** (séquence `sync_seq`, indépendante des horloges).
@@ -67,9 +70,12 @@ Pour connecter l’application à l’API : `EXPO_PUBLIC_BEREA_API_URL=http://lo
 sont jamais versionnées. Pour initialiser une branche : `DATABASE_URL=… npm run db:migrate` (le schéma est aussi
 appliqué automatiquement au démarrage de l’API).
 
+**Application Web** : projet Vercel `berea-app` (racine `apps/mobile`, export Web d’Expo, connecté à l’API de
+production) → **https://berea-app.vercel.app** (adresse définitive dans le tableau de bord Vercel).
+
 **Déploiement** : projet Vercel `berea-api` (racine `apps/api`, relié au dépôt GitHub) →
 **https://berea-api-chi.vercel.app/v1** (documentation : `/docs`). L’API y tourne en fonction serverless
-(`api/index.mjs` → `dist/serverless.mjs`, bundle ESM autonome) sur la branche Neon `prod` via le pooler de connexions ;
+(`api/index.mjs` → `dist/serverless.mjs`, bundle ESM autonome, région `fra1` au plus près de Neon) sur la branche Neon `prod` via le pooler de connexions ;
 les migrations s’appliquent au démarrage à froid. Variables définies dans Vercel : `DATABASE_URL` (sensible),
 `AI_PROVIDER`, `GROQ_MODEL`, quotas — `GROQ_API_KEY` à ajouter dans Vercel pour activer Groq.
 Pour brancher l’application : `EXPO_PUBLIC_BEREA_API_URL=https://berea-api-chi.vercel.app`.
@@ -112,11 +118,13 @@ Pour brancher l’application : `EXPO_PUBLIC_BEREA_API_URL=https://berea-api-chi
 ## Choix et limites assumés
 
 - **Texte biblique** : la traduction cible **KJF n’est pas intégrée** tant que son édition exacte et ses droits
-  de diffusion ne sont pas validés (§13). Le prototype utilise un **échantillon Louis Segond 1910** (domaine public)
-  — voir `packages/shared/src/bible/corpus-lsg.ts`. Les autres chapitres affichent un état vide explicite.
+  de diffusion ne sont pas validés (§13). La **Louis Segond 1910 intégrale** est servie par l’API ; l’application
+  conserve chaque chapitre lu pour la lecture hors ligne (`apps/mobile/src/lib/bible.ts`). Sans API, elle se rabat
+  sur un échantillon embarqué (`packages/shared/src/bible/corpus-lsg.ts`).
 - **Assistant IA** : simulé hors ligne (quelques thèmes) sans API ; réel via Groq avec l’API. La qualité dépend du
-  corpus : tant que seul l’échantillon LSG est en base, peu de passages sont citables. Pas encore de streaming ni de
-  recherche sémantique (pgvector). Conformément au §9, l’application **n’appelle jamais un fournisseur de modèle** : définir
+  recherche des passages : elle est lexicale (mots-clés), pas encore sémantique (pgvector). L’offre gratuite de Groq
+  limite les tokens par minute (environ 2 à 3 questions par minute au total) : au-delà, l’assistant répond « très
+  sollicité » (`AI_BUSY`). Pas encore de streaming. Conformément au §9, l’application **n’appelle jamais un fournisseur de modèle** : définir
   `EXPO_PUBLIC_BEREA_API_URL` bascule sur `POST {API}/v1/ai/ask` (voir `apps/mobile/src/lib/assistant.ts`).
 - **Données** : stockées localement (AsyncStorage), source de vérité sur l’appareil. Avec un compte, le **journal** et
   les **méditations** se synchronisent automatiquement (connexion, retour au premier plan, quelques secondes après une

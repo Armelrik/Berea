@@ -92,7 +92,7 @@ export const TRANSLATIONS: BibleTranslation[] = [
     name: 'Louis Segond 1910',
     shortName: 'LSG',
     license: 'public-domain',
-    note: 'Échantillon du prototype — texte du domaine public.',
+    note: 'Texte intégral (66 livres, 31 170 versets) — domaine public. Source : eBible.org.',
   },
   {
     id: 'KJF',

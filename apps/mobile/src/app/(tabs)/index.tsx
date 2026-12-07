@@ -1,4 +1,4 @@
-import { formatRef, getBook, getPlan, passageText, verseOfTheDay, type ArtVariant } from '@berea/shared';
+import { formatRef, getBook, getPlan, verseOfTheDay, type ArtVariant } from '@berea/shared';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Art } from '@/components/Art';
 import { useDrawer } from '@/components/Drawer';
+import { PassageText } from '@/components/PassageText';
 import { Icon, type IconName } from '@/components/Icon';
 import { LogoLockup } from '@/components/Logo';
 import { ModuleTile } from '@/components/ModuleTile';
@@ -77,7 +78,7 @@ export default function Home() {
               <Icon name="bible" size={20} color={colors.primary} />
               <Text style={styles.dayTitle}>Verset du jour</Text>
             </View>
-            <Text style={styles.verse}>« {passageText(vod)} »</Text>
+            <PassageText r={vod} style={styles.verse} quoted />
             <View style={styles.refPill}>
               <Text style={styles.refPillText}>{formatRef(vod)} (LSG)</Text>
             </View>

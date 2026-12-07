@@ -3,7 +3,18 @@
   "buildCommand": "npm run build",
   "outputDirectory": "public",
   "functions": {
-    "api/index.mjs": { "includeFiles": "{dist,drizzle}/**", "maxDuration": 60 }
+    "api/index.mjs": {
+      "includeFiles": "{dist,drizzle,data}/**",
+      "maxDuration": 60
+    }
   },
-  "rewrites": [{ "source": "/(.*)", "destination": "/api" }]
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api"
+    }
+  ],
+  "regions": [
+    "fra1"
+  ]
 }

@@ -4,10 +4,8 @@ import {
   BOOKS,
   formatRef,
   getBook,
-  getChapter,
   parseRef,
   ref,
-  searchBible,
   TRANSLATIONS,
   verseKey,
   type HighlightColor,
@@ -15,12 +13,13 @@ import {
 } from '@berea/shared';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 
 import { Icon, type IconName } from '@/components/Icon';
 import { Sheet } from '@/components/Sheet';
 import { BarButton, TopBar } from '@/components/TopBar';
 import { Button, Chip, EmptyState, Notice, Segmented, T } from '@/components/ui';
+import { fullBible, useBibleSearch, useChapter } from '@/lib/bible';
 import { useActions, useStore } from '@/lib/store';
 import { colors, fonts, MAX_WIDTH, radius, shadow, space } from '@/theme';
 
@@ -64,7 +63,7 @@ export default function BibleScreen() {
   }, [bookId, chapter]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const book = getBook(bookId)!;
-  const text = getChapter(bookId, chapter);
+  const { text, status } = useChapter(bookId, chapter);
   const { fontScale, lineHeight } = state.settings;
   const fontSize = 18 * fontScale;
 
@@ -192,11 +191,22 @@ export default function BibleScreen() {
                 );
               })}
             </>
+          ) : status === 'loading' ? (
+            <View style={styles.loading}>
+              <ActivityIndicator color={colors.primary} />
+              <Text style={T.small}>Chargement du chapitre…</Text>
+            </View>
+          ) : fullBible ? (
+            <EmptyState
+              icon="bible"
+              title="Chapitre indisponible hors connexion"
+              text="Ce chapitre n’a pas encore été lu sur cet appareil. Il sera conservé pour la lecture hors ligne dès qu’il aura été chargé une fois."
+            />
           ) : (
             <EmptyState
               icon="bible"
-              title="Texte non disponible dans le prototype"
-              text="Le corpus complet sera servi par l’API BEREA une fois les droits de diffusion validés. Passages disponibles :"
+              title="Texte non disponible hors ligne"
+              text="Le texte intégral (Louis Segond 1910) est servi par l’API BEREA. Passages disponibles sans connexion :"
               action={
                 <View style={styles.availWrap}>
                   {availableChapters().map((c) => (
@@ -323,7 +333,7 @@ function BookPicker({
           </Pressable>
           <View style={styles.grid}>
             {Array.from({ length: b.chapters }, (_, i) => i + 1).map((c) => {
-              const has = avail.has(`${b.id}.${c}`);
+              const has = !fullBible && avail.has(`${b.id}.${c}`);
               return (
                 <Pressable
                   key={c}
@@ -337,7 +347,7 @@ function BookPicker({
               );
             })}
           </View>
-          <Text style={T.caption}>Les chapitres encadrés contiennent du texte dans l’échantillon du prototype.</Text>
+          {!fullBible && <Text style={T.caption}>Sans connexion à l’API, seuls les chapitres encadrés sont disponibles.</Text>}
         </>
       ) : (
         <>
@@ -351,7 +361,7 @@ function BookPicker({
           />
           <View style={styles.bookGrid}>
             {BOOKS.filter((x) => x.testament === testament).map((x) => (
-              <Pressable key={x.id} onPress={() => setBook(x.id)} style={[styles.bookCell, availBooks.has(x.id) && styles.cellAvail]}>
+              <Pressable key={x.id} onPress={() => setBook(x.id)} style={[styles.bookCell, !fullBible && availBooks.has(x.id) && styles.cellAvail]}>
                 <Text style={styles.bookText} numberOfLines={1}>
                   {x.name}
                 </Text>
@@ -367,7 +377,7 @@ function BookPicker({
 function SearchSheet({ visible, onClose, onGo }: { visible: boolean; onClose: () => void; onGo: (r: VerseRef) => void }) {
   const [q, setQ] = useState('');
   const parsed = parseRef(q);
-  const hits = useMemo(() => searchBible(q), [q]);
+  const { hits, loading, scope } = useBibleSearch(q);
   return (
     <Sheet visible={visible} onClose={onClose} title="Rechercher">
       <View style={styles.searchBox}>
@@ -385,9 +395,11 @@ function SearchSheet({ visible, onClose, onGo }: { visible: boolean; onClose: ()
       {parsed && (
         <Button variant="secondary" icon="arrow-right" label={`Aller à ${formatRef(parsed)}`} onPress={() => onGo(parsed)} />
       )}
-      {q.length >= 2 && (
+      {q.trim().length >= 2 && (
         <Text style={T.caption}>
-          {hits.length} résultat{hits.length > 1 ? 's' : ''} dans l’échantillon
+          {loading
+            ? 'Recherche…'
+            : `${hits.length}${hits.length === 50 ? '+' : ''} résultat${hits.length > 1 ? 's' : ''} ${scope === 'bible' ? 'dans la Bible (LSG 1910)' : 'dans l’échantillon hors ligne'}`}
         </Text>
       )}
       {hits.map((h) => (
@@ -462,6 +474,7 @@ const styles = StyleSheet.create({
   },
   iconTool: { width: 40, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border },
   toolText: { fontSize: 15, fontWeight: '700', color: colors.ink, flexShrink: 1 },
+  loading: { alignItems: 'center', gap: space.sm, paddingVertical: space.xl },
   scroll: { padding: space.lg, paddingBottom: 180 },
   page: { width: '100%', maxWidth: 720, alignSelf: 'center', gap: 6 },
   chapterTitle: { fontFamily: fonts.serif, fontSize: 30, fontWeight: '700', color: colors.ink, marginBottom: space.sm },

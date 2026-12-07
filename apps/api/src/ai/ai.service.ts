@@ -8,6 +8,7 @@ import type { AppConfig } from '../common/config';
 import { AI_PROVIDER, CONFIG, DB } from '../common/tokens';
 import type { Db } from '../db/client';
 import { aiConversations, aiMessages, aiUsage } from '../db/schema';
+import { AiBusyError } from './groq';
 import type { AiProvider } from './provider';
 
 const startOfUtcDay = () => {
@@ -80,6 +81,16 @@ export class AiService {
     } catch (e) {
       await this.db.insert(aiUsage).values({ ...base, latencyMs: Date.now() - started, status: 'error' });
       this.logger.error(`Fournisseur ${this.provider.name} en échec : ${e instanceof Error ? e.message : e}`);
+      if (e instanceof AiBusyError) {
+        throw new HttpException(
+          {
+            code: 'AI_BUSY',
+            message: 'L’assistant est très sollicité en ce moment. Réessayez dans quelques instants.',
+            details: { retryAfterSeconds: e.retryAfterSeconds },
+          },
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
+      }
       throw new HttpException({ code: 'AI_UNAVAILABLE', message: 'L’assistant est momentanément indisponible.' }, HttpStatus.BAD_GATEWAY);
     }
 

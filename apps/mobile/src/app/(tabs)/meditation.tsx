@@ -2,11 +2,9 @@ import {
   DEFAULT_MEDITATION_PASSAGE,
   formatRef,
   getBook,
-  getPassage,
   MEDITATION_STEPS,
   MEDITATION_SUGGESTIONS,
   parseRef,
-  verifyRef,
   type Meditation,
   type MeditationStepId,
   type VerseRef,
@@ -18,6 +16,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Art } from '@/components/Art';
 import { Icon } from '@/components/Icon';
 import { Sheet } from '@/components/Sheet';
+import { isRefAvailable, useChapter } from '@/lib/bible';
 import { BarButton, TopBar } from '@/components/TopBar';
 import { Button, Card, Chip, Notice, RefChip, Screen, SectionTitle, T } from '@/components/ui';
 import { confirmDelete } from '@/lib/confirm';
@@ -84,7 +83,8 @@ export default function MeditationScreen() {
   };
 
   const answered = (id: MeditationStepId) => !!med.answers[id]?.trim();
-  const passage = getPassage(med.passage);
+  const { text: chapterText, status: passageStatus } = useChapter(med.passage.bookId, med.passage.chapter);
+  const passage = chapterText?.verses.filter((v) => v.verse >= med.passage.verse && v.verse <= (med.passage.verseEnd ?? med.passage.verse)) ?? [];
   const isDefault = formatRef(med.passage) === formatRef(DEFAULT_MEDITATION_PASSAGE);
   const history = state.meditations.filter((m) => m.id !== med.id);
 
@@ -110,6 +110,9 @@ export default function MeditationScreen() {
               <Text style={T.h3}>Le texte</Text>
               <Icon name={passageOpen ? 'chevron-up' : 'chevron-down'} size={18} color={colors.inkSoft} />
             </Pressable>
+            {passageOpen && !passage.length && (
+              <Text style={T.small}>{passageStatus === 'loading' ? 'Chargement du texte…' : 'Texte indisponible hors connexion.'}</Text>
+            )}
             {passageOpen &&
               passage.map((v) => (
                 <Text key={v.verse} style={styles.verse}>
@@ -240,7 +243,7 @@ const SUGGESTED: string[] = ['Jean 1:1-5', 'Psaumes 23:1-6', 'Matthieu 11:28-30'
 function PassagePicker({ visible, onClose, onPick }: { visible: boolean; onClose: () => void; onPick: (r: VerseRef) => void }) {
   const [q, setQ] = useState('');
   const parsed = parseRef(q);
-  const valid = parsed && !parsed.wholeChapter && verifyRef(parsed);
+  const valid = parsed && !parsed.wholeChapter && isRefAvailable(parsed);
   return (
     <Sheet visible={visible} onClose={onClose} title="Choisir un passage">
       <TextInput
@@ -251,7 +254,7 @@ function PassagePicker({ visible, onClose, onPick }: { visible: boolean; onClose
         style={styles.refInput}
         accessibilityLabel="Référence du passage"
       />
-      {q.length > 2 && !valid && <Text style={T.small}>Passage introuvable dans l’échantillon du prototype.</Text>}
+      {q.length > 2 && !valid && <Text style={T.small}>Référence introuvable. Exemple : Jean 3:16-17.</Text>}
       {valid && <Button label={`Méditer ${formatRef(parsed)}`} icon="meditation" onPress={() => onPick(parsed)} />}
       <Text style={T.h3}>Suggestions</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>

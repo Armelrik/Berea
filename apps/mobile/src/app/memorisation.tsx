@@ -1,9 +1,11 @@
-import { formatRef, parseRef, passageText, verifyRef, verseKey, type MemorizationCard } from '@berea/shared';
+import { formatRef, parseRef, verseKey, type MemorizationCard } from '@berea/shared';
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { PassageText } from '@/components/PassageText';
 import { TopBar } from '@/components/TopBar';
 import { Button, Card, Chip, EmptyState, Notice, Screen, SectionTitle, T } from '@/components/ui';
+import { isRefAvailable } from '@/lib/bible';
 import { confirmDelete } from '@/lib/confirm';
 import { useActions, useStore } from '@/lib/store';
 import { colors, fonts, radius, space } from '@/theme';
@@ -31,17 +33,16 @@ export default function MemorizationScreen() {
 
   const due = useMemo(() => state.memorization.filter((m) => new Date(m.nextReview) <= new Date()), [state.memorization]);
   const parsed = parseRef(input);
-  const canAdd = parsed && !parsed.wholeChapter && verifyRef(parsed);
+  const canAdd = parsed && !parsed.wholeChapter && isRefAvailable(parsed);
 
   if (practice) {
-    const text = passageText(practice.ref);
     return (
       <View style={{ flex: 1 }}>
         <TopBar title="Mémorisation" left="none" right={<Button variant="ghost" label="Fermer" onPress={() => setPractice(null)} style={{ minHeight: 36 }} />} />
         <Screen>
           <Text style={T.h2}>{formatRef(practice.ref)}</Text>
           <Card>
-            <Text style={styles.verse}>{mask(text, LEVELS[level])}</Text>
+            <PassageText r={practice.ref} style={styles.verse} transform={(t) => mask(t, LEVELS[level])} />
           </Card>
           <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center' }}>
             {LEVELS.map((_, i) => (
@@ -92,7 +93,7 @@ export default function MemorizationScreen() {
             }}
           />
         </View>
-        {input.length > 2 && !canAdd && <Text style={T.caption}>Verset introuvable dans l’échantillon du prototype.</Text>}
+        {input.length > 2 && !canAdd && <Text style={T.caption}>Référence introuvable. Exemple : Jean 3:16.</Text>}
 
         {state.memorization.length === 0 ? (
           <EmptyState icon="target" title="Aucun verset à mémoriser" text="Ajoutez-en un ci-dessus, ou depuis la Bible (sélection d’un verset → Mémoriser)." />
@@ -108,9 +109,7 @@ export default function MemorizationScreen() {
                     <Text style={[T.h3, { flex: 1 }]}>{formatRef(m.ref)}</Text>
                     <Chip label={`Boîte ${m.box}/5`} tone="soft" />
                   </View>
-                  <Text style={T.small} numberOfLines={2}>
-                    {passageText(m.ref)}
-                  </Text>
+                  <PassageText r={m.ref} style={T.small} numberOfLines={2} />
                   <Text style={T.caption}>{isDue ? 'À réviser maintenant' : `Prochaine révision : ${new Date(m.nextReview).toLocaleDateString('fr-FR')}`}</Text>
                   <View style={{ flexDirection: 'row', gap: 8 }}>
                     <Button

@@ -2,11 +2,13 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { GroqAiProvider } from '../src/ai/groq';
+import { AiBusyError, GroqAiProvider } from '../src/ai/groq';
 
 /** Faux serveur compatible OpenAI : renvoie la réponse préparée et mémorise la requête reçue. */
 let server: Server;
 let reply: { status: number; body: unknown };
+let queue: { status: number; body: unknown }[] = [];
+let calls = 0;
 let received: { auth?: string; body?: any };
 let baseUrl: string;
 
@@ -16,8 +18,10 @@ beforeAll(async () => {
     req.on('data', (c) => (raw += c));
     req.on('end', () => {
       received = { auth: req.headers.authorization, body: JSON.parse(raw) };
-      res.writeHead(reply.status, { 'content-type': 'application/json' });
-      res.end(JSON.stringify(reply.body));
+      calls++;
+      const r = queue.shift() ?? reply;
+      res.writeHead(r.status, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(r.body));
     });
   });
   await new Promise<void>((r) => server.listen(0, r));
@@ -60,7 +64,22 @@ describe('GroqAiProvider', () => {
   it('échoue proprement sur une réponse non conforme ou une erreur HTTP', async () => {
     reply = completion('pas du JSON');
     await expect(provider().generate({ question: 'q', mode: 'expliquer', history: [], passages })).rejects.toThrow(/non conforme/);
-    reply = { status: 429, body: { error: { message: 'rate limit' } } };
-    await expect(provider().generate({ question: 'q', mode: 'expliquer', history: [], passages })).rejects.toThrow(/429/);
+    reply = { status: 500, body: { error: { message: 'panne' } } };
+    await expect(provider().generate({ question: 'q', mode: 'expliquer', history: [], passages })).rejects.toThrow(/500/);
+  });
+
+  it('réessaie une fois après une limite de débit courte, sinon signale la saturation', async () => {
+    const ok = completion({ summary: 'S', sections: [{ kind: 'texte', title: 'T', body: ['b'] }], certainty: 'incertain' });
+    queue = [{ status: 429, body: { error: { message: 'Rate limit reached. Please try again in 200ms.' } } }, ok];
+    calls = 0;
+    const res = await provider().generate({ question: 'q', mode: 'expliquer', history: [], passages });
+    expect(res.answer.summary).toBe('S');
+    expect(calls).toBe(2);
+
+    queue = [];
+    reply = { status: 429, body: { error: { message: 'Rate limit reached. Please try again in 42s.' } } };
+    const err = await provider().generate({ question: 'q', mode: 'expliquer', history: [], passages }).catch((e) => e);
+    expect(err).toBeInstanceOf(AiBusyError);
+    expect(err.retryAfterSeconds).toBe(42);
   });
 });
