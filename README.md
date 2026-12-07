@@ -57,6 +57,11 @@ Pour connecter l’application à l’API : `EXPO_PUBLIC_BEREA_API_URL=http://lo
   avant renvoi, quotas quotidiens (membres / visiteurs), conversations persistantes pour les membres, suivi d’usage
   sans conserver le texte des questions (`ai_usage`).
 
+**Neon** : projet `berea` (`long-band-68078649`, région `aws-eu-central-1`, PostgreSQL 17), branches `prod`,
+`preprod` et `dev` (rôle `berea_app`, base `berea`). Les URL de connexion se récupèrent dans la console Neon et ne
+sont jamais versionnées. Pour initialiser une branche : `DATABASE_URL=… npm run db:migrate` (le schéma est aussi
+appliqué automatiquement au démarrage de l’API).
+
 | Variable | Rôle |
 | --- | --- |
 | `DATABASE_URL` | URL PostgreSQL / Neon ; vide = PGlite |
@@ -134,7 +139,7 @@ packages/shared/src/
 ## Prochaines étapes suggérées
 
 1. Valider le périmètre MVP et l’édition KJF (droits de reproduction, stockage, recherche, affichage).
-2. Créer le projet Neon (branches dev / préprod / prod) et déployer l’API.
+2. Appliquer les migrations sur les branches Neon et déployer l’API.
 3. Étendre la synchronisation aux surlignages, favoris, notes, plans et mémorisation ; paginer la réponse.
 4. Premier fournisseur IA réel derrière `AiProvider` (RAG pgvector, streaming SSE, jeux de tests anti-hallucination).
 5. `apps/web` (Next.js) avec la barre latérale rétractable desktop (§4.2), en réutilisant `packages/shared`.
