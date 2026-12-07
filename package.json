@@ -1,0 +1,11 @@
+{
+  "name": "berea",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "mobile": "npm run start -w @berea/mobile",
+    "mobile:web": "npm run web -w @berea/mobile",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present"
+  }
+}
