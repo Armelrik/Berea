@@ -34,6 +34,20 @@ npm test                   # tests e2e de l'API (base PGlite en mémoire)
 Pour connecter l’application à l’API : `EXPO_PUBLIC_BEREA_API_URL=http://localhost:3000 npm run mobile:web`
 (sur téléphone, utiliser l’adresse IP de l’ordinateur). Sans cette variable, l’application reste entièrement hors ligne.
 
+### Installer sur un iPhone (Mac + Xcode)
+
+Prérequis : Xcode (App Store), CocoaPods (`brew install cocoapods`), Node 22, l’iPhone branché en USB avec le
+mode développeur activé. Un identifiant Apple gratuit suffit (application valable 7 jours, à réinstaller ensuite).
+
+```bash
+npm install
+cd apps/mobile
+npm run ios:device        # compile en Release et installe sur l’iPhone choisi
+```
+
+L’application utilise l’API de production (`apps/mobile/.env`). Au premier lancement sur l’iPhone :
+Réglages → Général → VPN et gestion de l’appareil → faire confiance au certificat du développeur.
+
 ## API centrale (`apps/api`)
 
 - **NestJS**, préfixe versionné `/v1`, documentation **OpenAPI** sur `/docs` (contrat exporté dans `apps/api/openapi.json`
