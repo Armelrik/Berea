@@ -9,6 +9,7 @@ import type {
   MemorizationCard,
   VerseRef,
 } from '@berea/shared';
+import type { TranslationId } from './bible';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 /**
@@ -22,6 +23,10 @@ export interface Settings {
   lineHeight: number;
   reminders: boolean;
   aiAssistInMeditation: boolean;
+  /** Traduction de lecture. */
+  translation: TranslationId;
+  /** Version affichée sous chaque verset en mode comparaison (null : comparaison désactivée). */
+  compareWith: TranslationId | null;
 }
 
 export interface AppState {
@@ -69,7 +74,7 @@ const KEY = 'berea:state:v1';
 
 export const initialState: AppState = {
   version: 1,
-  settings: { displayName: '', fontScale: 1, lineHeight: 1.6, reminders: false, aiAssistInMeditation: true },
+  settings: { displayName: '', fontScale: 1, lineHeight: 1.6, reminders: false, aiAssistInMeditation: true, translation: 'LSG', compareWith: null },
   highlights: { 'JHN.1.2': 'yellow' },
   bookmarks: [],
   notes: {},

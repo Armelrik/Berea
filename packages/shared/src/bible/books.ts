@@ -96,9 +96,9 @@ export const TRANSLATIONS: BibleTranslation[] = [
   },
   {
     id: 'KJF',
-    name: 'KJF',
+    name: 'King James Française',
     shortName: 'KJF',
-    license: 'pending',
-    note: 'Traduction cible par défaut : édition exacte et droits de diffusion à valider avant intégration.',
+    license: 'licensed',
+    note: 'Texte intégral (66 livres, 31 102 versets) fourni par le propriétaire du projet (dépôt verse-of-day-api).',
   },
 ];

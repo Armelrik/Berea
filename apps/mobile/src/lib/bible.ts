@@ -14,29 +14,37 @@ import { useEffect, useState } from 'react';
 import { API_URL, apiFetch } from './api';
 
 /**
- * Texte biblique : Louis Segond 1910 intégrale servie par l'API (domaine public).
+ * Texte biblique servi par l'API : Louis Segond 1910 (domaine public) et King James Française.
  * Chaque chapitre lu est conservé sur l'appareil pour la lecture hors ligne.
- * Sans API configurée, l'application se rabat sur l'échantillon embarqué.
+ * Sans API configurée, l'application se rabat sur l'échantillon embarqué (LSG uniquement).
  */
 
-export const TRANSLATION = 'LSG';
+export type TranslationId = 'LSG' | 'KJF';
+export const TRANSLATION: TranslationId = 'LSG';
+export const READABLE_TRANSLATIONS: { id: TranslationId; name: string }[] = [
+  { id: 'LSG', name: 'Louis Segond 1910' },
+  { id: 'KJF', name: 'King James Française' },
+];
+/** Échantillon embarqué : uniquement pour la Louis Segond. */
+const sample = (t: TranslationId, bookId: string, chapter: number) => (t === 'LSG' ? getSampleChapter(bookId, chapter) : undefined);
 /** Vrai si le texte intégral est disponible (API configurée). */
 export const fullBible = !!API_URL;
 
 const memory = new Map<string, ChapterText>();
 const inflight = new Map<string, Promise<ChapterText | undefined>>();
-const storageKey = (k: string) => `berea:bible:${TRANSLATION}:${k}`;
+const storageKey = (k: string) => `berea:bible:${k}`;
 
 interface ApiChapter {
   verses: { verse: number; text: string }[];
 }
 
 /** Chapitre : mémoire → stockage de l'appareil → API ; échantillon embarqué en dernier recours. */
-export function loadChapter(bookId: string, chapter: number): Promise<ChapterText | undefined> {
-  const key = `${bookId}.${chapter}`;
+export function loadChapter(bookId: string, chapter: number, translation: TranslationId = TRANSLATION): Promise<ChapterText | undefined> {
+  // Clé de stockage historique « LSG:GEN.1 » conservée : les chapitres déjà lus restent hors ligne.
+  const key = `${translation}:${bookId}.${chapter}`;
   const cached = memory.get(key);
   if (cached) return Promise.resolve(cached);
-  if (!API_URL) return Promise.resolve(getSampleChapter(bookId, chapter));
+  if (!API_URL) return Promise.resolve(sample(translation, bookId, chapter));
   const pending = inflight.get(key);
   if (pending) return pending;
 
@@ -52,14 +60,14 @@ export function loadChapter(bookId: string, chapter: number): Promise<ChapterTex
       // stockage indisponible : on passe à l'API
     }
     try {
-      const res = await apiFetch<ApiChapter>(`/bible/${TRANSLATION}/${bookId}/${chapter}`);
+      const res = await apiFetch<ApiChapter>(`/bible/${translation}/${bookId}/${chapter}`);
       const text: ChapterText = { bookId, chapter, partial: false, verses: res.verses.map((v) => ({ bookId, chapter, verse: v.verse, text: v.text })) };
       memory.set(key, text);
       AsyncStorage.setItem(storageKey(key), JSON.stringify(text)).catch(() => {});
       return text;
     } catch {
       // Hors connexion et jamais lu : l'échantillon, s'il contient ce chapitre.
-      return getSampleChapter(bookId, chapter);
+      return sample(translation, bookId, chapter);
     } finally {
       inflight.delete(key);
     }
@@ -69,35 +77,39 @@ export function loadChapter(bookId: string, chapter: number): Promise<ChapterTex
 }
 
 /** Chapitre déjà en mémoire (rendu immédiat), sinon undefined. */
-export function peekChapter(bookId: string, chapter: number): ChapterText | undefined {
-  return memory.get(`${bookId}.${chapter}`) ?? (API_URL ? undefined : getSampleChapter(bookId, chapter));
+export function peekChapter(bookId: string, chapter: number, translation: TranslationId = TRANSLATION): ChapterText | undefined {
+  return memory.get(`${translation}:${bookId}.${chapter}`) ?? (API_URL ? undefined : sample(translation, bookId, chapter));
 }
 
 export type ChapterStatus = 'loading' | 'ready' | 'missing';
 
-export function useChapter(bookId: string, chapter: number): { text: ChapterText | undefined; status: ChapterStatus } {
-  const key = `${bookId}.${chapter}`;
-  const [state, setState] = useState(() => initial(bookId, chapter));
-  // Changement de chapitre : état recalculé pendant le rendu (sans effet en cascade).
-  if (state.key !== key) setState(initial(bookId, chapter));
+export function useChapter(
+  bookId: string,
+  chapter: number,
+  translation: TranslationId = TRANSLATION,
+): { text: ChapterText | undefined; status: ChapterStatus } {
+  const key = `${translation}:${bookId}.${chapter}`;
+  const [state, setState] = useState(() => initial(bookId, chapter, translation));
+  // Changement de chapitre ou de traduction : état recalculé pendant le rendu (sans effet en cascade).
+  if (state.key !== key) setState(initial(bookId, chapter, translation));
 
   useEffect(() => {
     if (state.key !== key || state.status !== 'loading') return;
     let cancelled = false;
-    loadChapter(bookId, chapter).then((text) => {
+    loadChapter(bookId, chapter, translation).then((text) => {
       if (!cancelled) setState({ key, text, status: text ? 'ready' : 'missing' });
     });
     return () => {
       cancelled = true;
     };
-  }, [key, bookId, chapter, state.key, state.status]);
+  }, [key, bookId, chapter, translation, state.key, state.status]);
 
   return { text: state.key === key ? state.text : undefined, status: state.key === key ? state.status : 'loading' };
 }
 
-function initial(bookId: string, chapter: number): { key: string; text: ChapterText | undefined; status: ChapterStatus } {
-  const text = peekChapter(bookId, chapter);
-  return { key: `${bookId}.${chapter}`, text, status: text ? 'ready' : API_URL ? 'loading' : 'missing' };
+function initial(bookId: string, chapter: number, translation: TranslationId): { key: string; text: ChapterText | undefined; status: ChapterStatus } {
+  const text = peekChapter(bookId, chapter, translation);
+  return { key: `${translation}:${bookId}.${chapter}`, text, status: text ? 'ready' : API_URL ? 'loading' : 'missing' };
 }
 
 /** Texte d'un passage (versets d'un même chapitre). */

@@ -57,7 +57,7 @@ export default function CommunityScreen() {
             </View>
           )}
           <Segmented options={(Object.keys(KIND_LABELS) as CommunityKind[]).map((k) => ({ id: k, label: KIND_LABELS[k] }))} value={kind} onChange={setKind} />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filters} contentContainerStyle={styles.filtersInner}>
             {QUICK_FILTERS.map((f) => (
               <Chip key={f.id} label={f.label} active={filter === f.id} onPress={() => setFilter(f.id)} />
             ))}
@@ -89,7 +89,7 @@ function PostCard({ post, hidden, reacted, extraComments }: { post: CommunityPos
   return (
     <Pressable onPress={() => router.push({ pathname: '/publication/[id]', params: { id: post.id } })} style={({ pressed }) => [styles.card, pressed && { opacity: 0.85 }]} accessibilityRole="button">
       <View style={styles.thumb}>
-        <Art variant={post.art} />
+        <Art variant={post.art} style={StyleSheet.absoluteFill} />
       </View>
       <View style={styles.cardBody}>
         <View style={[styles.badge, isDialogue ? styles.badgeGold : styles.badgeBlue]}>
@@ -118,8 +118,11 @@ const styles = StyleSheet.create({
   inner: { width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', gap: space.md },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12 },
   searchInput: { flex: 1, height: 44, fontSize: 15, color: colors.ink },
+  // Sur iOS, un ScrollView horizontal hérite de flexGrow: 1 et peut s'étirer en hauteur : on le borne.
+  filters: { flexGrow: 0, flexShrink: 0 },
+  filtersInner: { gap: 8, alignItems: 'center' },
   card: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, overflow: 'hidden', ...shadow },
-  thumb: { width: 104, minHeight: 130 },
+  thumb: { width: 104, minHeight: 130, alignSelf: 'stretch', overflow: 'hidden' },
   cardBody: { flex: 1, padding: space.md, gap: 5 },
   badge: { alignSelf: 'flex-start', borderRadius: radius.sm, paddingHorizontal: 8, paddingVertical: 3 },
   badgeBlue: { backgroundColor: colors.skySoft },

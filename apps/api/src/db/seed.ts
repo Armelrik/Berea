@@ -8,9 +8,9 @@ import type { Db } from './client';
 import { bibleBooks, bibleTranslations, bibleVerses } from './schema';
 
 /**
- * Données de référence : traductions, livres et texte intégral Louis Segond 1910 (domaine public,
- * source eBible.org, fichier `data/lsg1910.json`). Idempotent : le corpus n'est (ré)importé que
- * s'il manque des versets, par lots, en remplaçant d'éventuels versets plus anciens.
+ * Données de référence : traductions, livres et textes intégraux — Louis Segond 1910 (domaine public,
+ * eBible.org, `data/lsg1910.json`) et King James Française (`data/kjf.json`). Idempotent : un corpus
+ * n'est (ré)importé que s'il lui manque des versets, par lots, en remplaçant d'éventuels versets plus anciens.
  */
 
 interface Corpus {
@@ -19,18 +19,26 @@ interface Corpus {
   books: Record<string, (string | null)[][]>;
 }
 
+/** Corpus embarqués. `verses` permet de vérifier l'import sans relire le fichier à chaque démarrage. */
+export const CORPORA = [
+  { id: 'LSG', file: 'lsg1910.json', verses: 31170 },
+  { id: 'KJF', file: 'kjf.json', verses: 31102 },
+] as const;
+
 const BATCH = 1000;
 
-function corpusFile(): string {
-  const candidates = [resolve(__dirname, '../data/lsg1910.json'), resolve(__dirname, '../../data/lsg1910.json'), resolve(process.cwd(), 'data/lsg1910.json')];
+function corpusFile(file: string): string {
+  const candidates = [resolve(__dirname, '../data', file), resolve(__dirname, '../../data', file), resolve(process.cwd(), 'data', file)];
   const found = candidates.find((p) => existsSync(p));
-  if (!found) throw new Error(`Corpus LSG introuvable (cherché : ${candidates.join(', ')})`);
+  if (!found) throw new Error(`Corpus ${file} introuvable (cherché : ${candidates.join(', ')})`);
   return found;
 }
 
-/** Lit le fichier du corpus (environ 4 Mo). */
-export function loadCorpus(): Corpus {
-  return JSON.parse(readFileSync(corpusFile(), 'utf8')) as Corpus;
+/** Lit le fichier d'un corpus (environ 4 Mo). */
+export function loadCorpus(id: string = 'LSG'): Corpus {
+  const c = CORPORA.find((x) => x.id === id);
+  if (!c) throw new Error(`Corpus inconnu : ${id}`);
+  return JSON.parse(readFileSync(corpusFile(c.file), 'utf8')) as Corpus;
 }
 
 export async function seedReferenceData(db: Db, opts: { log?: (m: string) => void } = {}): Promise<{ verses: number; imported: number }> {
@@ -47,18 +55,29 @@ export async function seedReferenceData(db: Db, opts: { log?: (m: string) => voi
     .values(BOOKS.map((b, i) => ({ id: b.id, name: b.name, abbr: b.abbr, testament: b.testament, chapters: b.chapters, position: i + 1 })))
     .onConflictDoNothing();
 
-  const countLsg = async () => (await db.select({ n: count() }).from(bibleVerses).where(eq(bibleVerses.translationId, 'LSG')))[0].n;
+  let verses = 0;
+  let imported = 0;
+  for (const c of CORPORA) {
+    const r = await seedCorpus(db, c.id, c.verses, opts);
+    verses += r.verses;
+    imported += r.imported;
+  }
+  return { verses, imported };
+}
+
+async function seedCorpus(db: Db, translationId: string, expected: number, opts: { log?: (m: string) => void }): Promise<{ verses: number; imported: number }> {
+  const countVerses = async () => (await db.select({ n: count() }).from(bibleVerses).where(eq(bibleVerses.translationId, translationId)))[0].n;
   // Vérification d'un verset caractéristique du texte intégral (apostrophe typographique), en plus du total.
   const [marker] = await db
     .select({ text: bibleVerses.text })
     .from(bibleVerses)
-    .where(and(eq(bibleVerses.translationId, 'LSG'), eq(bibleVerses.bookId, 'GEN'), eq(bibleVerses.chapter, 1), eq(bibleVerses.verse, 2)));
-  const corpus = loadCorpus();
-  let present = await countLsg();
+    .where(and(eq(bibleVerses.translationId, translationId), eq(bibleVerses.bookId, 'GEN'), eq(bibleVerses.chapter, 1), eq(bibleVerses.verse, 2)));
+  let present = await countVerses();
   let imported = 0;
 
-  if (present < corpus.meta.verses || !marker?.text.includes('’')) {
-    opts.log?.(`Import du corpus LSG : ${present}/${corpus.meta.verses} versets présents…`);
+  if (present < expected || !marker?.text.includes('’')) {
+    const corpus = loadCorpus(translationId);
+    opts.log?.(`Import du corpus ${translationId} : ${present}/${corpus.meta.verses} versets présents…`);
     let batch: (typeof bibleVerses.$inferInsert)[] = [];
     const flush = async () => {
       if (!batch.length) return;
@@ -77,14 +96,14 @@ export async function seedReferenceData(db: Db, opts: { log?: (m: string) => voi
         for (let v = 0; v < chapters[c].length; v++) {
           const text = chapters[c][v];
           if (!text) continue;
-          batch.push({ translationId: 'LSG', bookId, chapter: c + 1, verse: v + 1, text, textNormalized: normalizeText(text) });
+          batch.push({ translationId, bookId, chapter: c + 1, verse: v + 1, text, textNormalized: normalizeText(text) });
           if (batch.length >= BATCH) await flush();
         }
       }
     }
     await flush();
-    present = await countLsg();
-    opts.log?.(`Corpus LSG importé : ${present} versets.`);
+    present = await countVerses();
+    opts.log?.(`Corpus ${translationId} importé : ${present} versets.`);
   }
   return { verses: present, imported };
 }

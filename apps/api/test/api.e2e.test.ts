@@ -50,7 +50,7 @@ describe('Bible', () => {
   it('liste les 66 livres et les traductions', async () => {
     expect((await http.get('/v1/bible/books').expect(200)).body).toHaveLength(66);
     const translations = (await http.get('/v1/bible/translations').expect(200)).body;
-    expect(translations.find((t: { id: string }) => t.id === 'KJF').license).toBe('pending');
+    expect(translations.find((t: { id: string }) => t.id === 'KJF').license).toBe('licensed');
   });
 
   it('sert un chapitre disponible', async () => {
@@ -59,9 +59,14 @@ describe('Bible', () => {
     expect(res.body.available).toBe(true);
   });
 
-  it('ne sert aucun texte d’une traduction aux droits non validés', async () => {
-    const res = await http.get('/v1/bible/KJF/JHN/1').expect(404);
-    expect(res.body.error.code).toBe('TRANSLATION_UNAVAILABLE');
+  it('sert la King James Française pour la comparaison', async () => {
+    const res = await http.get('/v1/bible/KJF/JHN/3').expect(200);
+    expect(res.body.verses.find((v: { verse: number }) => v.verse === 16).text).toContain('son seul Fils engendré');
+  });
+
+  it('refuse une traduction inconnue', async () => {
+    const res = await http.get('/v1/bible/XYZ/JHN/1').expect(404);
+    expect(res.body.error.code).toBe('TRANSLATION_NOT_FOUND');
   });
 
   it('refuse un chapitre hors limites', async () => {

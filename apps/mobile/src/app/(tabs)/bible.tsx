@@ -19,7 +19,7 @@ import { Icon, type IconName } from '@/components/Icon';
 import { Sheet } from '@/components/Sheet';
 import { BarButton, TopBar } from '@/components/TopBar';
 import { Button, Chip, EmptyState, Notice, Segmented, T } from '@/components/ui';
-import { fullBible, useBibleSearch, useChapter } from '@/lib/bible';
+import { fullBible, READABLE_TRANSLATIONS, useBibleSearch, useChapter, type TranslationId } from '@/lib/bible';
 import { useActions, useStore } from '@/lib/store';
 import { colors, fonts, MAX_WIDTH, radius, shadow, space } from '@/theme';
 
@@ -63,7 +63,13 @@ export default function BibleScreen() {
   }, [bookId, chapter]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const book = getBook(bookId)!;
-  const { text, status } = useChapter(bookId, chapter);
+  const translation: TranslationId = state.settings.translation ?? 'LSG';
+  const compareWith = state.settings.compareWith && state.settings.compareWith !== translation ? state.settings.compareWith : null;
+  const otherOf = (t: TranslationId): TranslationId => (t === 'LSG' ? 'KJF' : 'LSG');
+  const { text, status } = useChapter(bookId, chapter, translation);
+  // Sans comparaison, le second appel lit le même chapitre déjà en mémoire (aucune requête).
+  const { text: cmpText, status: cmpStatus } = useChapter(bookId, chapter, compareWith ?? translation);
+  const cmpVerses = useMemo(() => new Map((compareWith ? cmpText?.verses : [])?.map((v) => [v.verse, v.text])), [compareWith, cmpText]);
   const { fontScale, lineHeight } = state.settings;
   const fontSize = 18 * fontScale;
 
@@ -89,7 +95,7 @@ export default function BibleScreen() {
 
   const share = async () => {
     if (!selRange) return;
-    await Share.share({ message: `« ${selectionText()} »\n— ${formatRef(selRange)} (LSG)\n\nPartagé depuis BEREA` });
+    await Share.share({ message: `« ${selectionText()} »\n— ${formatRef(selRange)} (${translation})\n\nPartagé depuis BEREA` });
   };
 
   const prev = adjacentChapter(bookId, chapter, -1);
@@ -124,9 +130,21 @@ export default function BibleScreen() {
 
       <View style={styles.toolbar}>
         <View style={styles.toolbarInner}>
-          <Pressable style={styles.tool} onPress={() => setTranslations(true)} accessibilityRole="button" accessibilityLabel="Traduction : Louis Segond 1910">
-            <Text style={styles.toolText}>LSG</Text>
+          <Pressable
+            style={styles.tool}
+            onPress={() => setTranslations(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`Traduction : ${READABLE_TRANSLATIONS.find((t) => t.id === translation)?.name}`}>
+            <Text style={styles.toolText}>{translation}</Text>
             <Icon name="chevron-down" size={14} color={colors.ink} />
+          </Pressable>
+          <Pressable
+            style={[styles.iconTool, compareWith && styles.iconToolActive]}
+            onPress={() => actions.updateSettings({ compareWith: compareWith ? null : otherOf(translation) })}
+            accessibilityRole="button"
+            accessibilityState={{ selected: !!compareWith }}
+            accessibilityLabel={compareWith ? 'Désactiver la comparaison' : `Comparer avec la ${otherOf(translation)}`}>
+            <Icon name="columns" size={17} color={compareWith ? colors.surface : colors.ink} />
           </Pressable>
           <Pressable style={[styles.tool, { flex: 1 }]} onPress={() => setPicker(true)} accessibilityRole="button" accessibilityLabel="Choisir le livre et le chapitre">
             <Icon name="bible" size={15} color={colors.primary} />
@@ -150,6 +168,18 @@ export default function BibleScreen() {
             {book.name} {chapter}
           </Text>
 
+          {compareWith && (
+            <View style={styles.cmpLegend}>
+              <Text style={styles.cmpLegendMain}>{translation}</Text>
+              <Text style={T.caption}>comparée à</Text>
+              <Text style={styles.cmpLegendOther}>{compareWith}</Text>
+              {cmpStatus === 'loading' && <ActivityIndicator size="small" color={colors.gold} />}
+            </View>
+          )}
+          {compareWith && cmpStatus === 'missing' && (
+            <Notice tone="gold">La {compareWith} n’est pas disponible pour ce chapitre (hors connexion ou API indisponible).</Notice>
+          )}
+
           {text ? (
             <>
               {text.partial && <Notice>Extrait du prototype : seuls certains versets de ce chapitre sont disponibles.</Notice>}
@@ -171,12 +201,20 @@ export default function BibleScreen() {
                     onPress={() => toggleVerse(v.verse)}
                     accessibilityRole="button"
                     accessibilityState={{ selected: isSel }}
-                    accessibilityLabel={`Verset ${v.verse}. ${v.text}`}
+                    accessibilityLabel={`Verset ${v.verse}. ${v.text}${compareWith && cmpVerses.has(v.verse) ? `. ${compareWith} : ${cmpVerses.get(v.verse)}` : ''}`}
                     style={[styles.verse, hl && { backgroundColor: colors.highlight[hl] }, isSel && styles.verseSel]}>
                     <Text style={{ fontFamily: fonts.serif, fontSize, lineHeight: fontSize * lineHeight, color: colors.ink }}>
                       <Text style={[styles.num, { fontSize: fontSize * 0.7 }]}>{v.verse} </Text>
                       {v.text}
                     </Text>
+                    {compareWith && cmpVerses.has(v.verse) && (
+                      <View style={styles.cmpVerse}>
+                        <Text style={styles.cmpTag}>{compareWith}</Text>
+                        <Text style={{ flex: 1, fontFamily: fonts.serif, fontSize: fontSize * 0.88, lineHeight: fontSize * 0.88 * lineHeight, color: colors.inkSoft }}>
+                          {cmpVerses.get(v.verse)}
+                        </Text>
+                      </View>
+                    )}
                     {(state.bookmarks.includes(key) || state.notes[key]) && (
                       <View style={styles.marks}>
                         {state.bookmarks.includes(key) && <Icon name="heart" size={13} color={colors.danger} />}
@@ -206,7 +244,7 @@ export default function BibleScreen() {
             <EmptyState
               icon="bible"
               title="Texte non disponible hors ligne"
-              text="Le texte intégral (Louis Segond 1910) est servi par l’API BEREA. Passages disponibles sans connexion :"
+              text={translation === 'LSG' ? 'Le texte intégral (Louis Segond 1910) est servi par l’API BEREA. Passages disponibles sans connexion :' : 'La King James Française est servie par l’API BEREA. Passages Louis Segond disponibles sans connexion :'}
               action={
                 <View style={styles.availWrap}>
                   {availableChapters().map((c) => (
@@ -265,17 +303,41 @@ export default function BibleScreen() {
         }}
       />
       <Sheet visible={translations} onClose={() => setTranslations(false)} title="Traductions">
-        {TRANSLATIONS.map((t) => (
-          <View key={t.id} style={styles.trRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={T.h3}>
-                {t.shortName} — {t.name}
-              </Text>
-              <Text style={T.small}>{t.note}</Text>
-            </View>
-            <Chip label={t.license === 'pending' ? 'Droits en cours' : t.id === 'LSG' ? 'Active' : 'Disponible'} tone={t.license === 'pending' ? 'gold' : 'soft'} />
-          </View>
-        ))}
+        <Text style={T.caption}>Lire dans</Text>
+        {TRANSLATIONS.map((t) => {
+          const readable = t.license !== 'pending' && READABLE_TRANSLATIONS.some((r) => r.id === t.id);
+          const active = t.id === translation;
+          return (
+            <Pressable
+              key={t.id}
+              disabled={!readable}
+              onPress={() => {
+                const id = t.id as TranslationId;
+                actions.updateSettings({ translation: id, compareWith: compareWith ? otherOf(id) : null });
+                setTranslations(false);
+              }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active, disabled: !readable }}
+              style={[styles.trRow, active && styles.trRowActive]}>
+              <View style={{ flex: 1 }}>
+                <Text style={T.h3}>
+                  {t.shortName} — {t.name}
+                </Text>
+                <Text style={T.small}>{t.note}</Text>
+              </View>
+              <Chip label={!readable ? 'Droits en cours' : active ? 'Active' : 'Lire'} tone={!readable ? 'gold' : 'soft'} active={active} />
+            </Pressable>
+          );
+        })}
+        <Text style={T.caption}>Comparer</Text>
+        <Segmented
+          options={[
+            { id: 'none', label: 'Sans comparaison' },
+            { id: 'on', label: `Avec la ${otherOf(translation)}` },
+          ]}
+          value={compareWith ? 'on' : 'none'}
+          onChange={(v) => actions.updateSettings({ compareWith: v === 'on' ? otherOf(translation) : null })}
+        />
         <Notice>Aucune traduction n’est affichée sans vérification préalable de son édition et de ses droits de diffusion.</Notice>
       </Sheet>
       <Sheet visible={hlPicker} onClose={() => setHlPicker(false)} title="Surligner">
@@ -473,6 +535,13 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   iconTool: { width: 40, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border },
+  iconToolActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  cmpLegend: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
+  cmpLegendMain: { fontSize: 12, fontWeight: '800', color: colors.primary },
+  cmpLegendOther: { fontSize: 12, fontWeight: '800', color: '#8A6420' },
+  cmpVerse: { flexDirection: 'row', gap: 8, marginTop: 6, paddingTop: 6, borderTopWidth: 1, borderTopColor: colors.border },
+  cmpTag: { fontSize: 10, fontWeight: '800', color: '#8A6420', backgroundColor: colors.goldSoft, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 2, alignSelf: 'flex-start', overflow: 'hidden', marginTop: 2 },
+  trRowActive: { borderColor: colors.primary, borderWidth: 1.5 },
   toolText: { fontSize: 15, fontWeight: '700', color: colors.ink, flexShrink: 1 },
   loading: { alignItems: 'center', gap: space.sm, paddingVertical: space.xl },
   scroll: { padding: space.lg, paddingBottom: 180 },

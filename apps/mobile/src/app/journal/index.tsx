@@ -46,7 +46,7 @@ export default function JournalScreen() {
           <Icon name="search" size={17} color={colors.muted} />
           <TextInput value={q} onChangeText={setQ} placeholder="Rechercher dans le journal" placeholderTextColor={colors.muted} style={styles.searchInput} />
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ gap: 8, alignItems: 'center' }}>
           <Chip label="Tout" active={kind === 'tous'} onPress={() => setKind('tous')} />
           {JOURNAL_KINDS.map((k) => (
             <Chip key={k.id} label={k.label} icon={k.icon} active={kind === k.id} onPress={() => setKind(k.id)} />

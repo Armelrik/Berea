@@ -9,7 +9,8 @@
     "userInterfaceStyle": "light",
     "ios": {
       "icon": "./assets/expo.icon",
-      "bundleIdentifier": "app.berea.mobile"
+      "bundleIdentifier": "app.berea.mobile",
+      "appleTeamId": "7J8VT433KT"
     },
     "android": {
       "adaptiveIcon": {
